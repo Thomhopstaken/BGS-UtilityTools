@@ -10,7 +10,7 @@ Thumbs.db
 # Claude Code, local only
 .claude/settings.local.json
 .claude/worktrees/
-
+.claude/Claude outputs/
 .env*
 coverage/
 *.tsbuildinfo
