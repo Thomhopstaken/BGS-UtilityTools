@@ -8,6 +8,23 @@
       </header>
       <form id="classForm" novalidate>
         <div class="bgs-field">
+          <label class="bgs-label" for="folderDropdown">Folder</label>
+          <div class="bgs-field__row">
+            <select class="bgs-input" id="folderDropdown">
+              <option value="">Loading…</option>
+            </select>
+            <button type="button" class="bgs-btn bgs-btn--icon bgs-btn--reload" id="reloadStyles" aria-label="Reload folders and classes" title="Reload folders and classes"></button>
+          </div>
+        </div>
+        <div class="bgs-field">
+          <label class="bgs-label" id="classDropdownLabel" for="classDropdown">CSS Class</label>
+          <div class="bgs-picker" id="classPicker">
+            <button type="button" class="bgs-input bgs-picker__button" id="classDropdown" aria-labelledby="classDropdownLabel classDropdown" aria-describedby="classDropdownHelp" disabled>-- Select a folder first --</button>
+          </div>
+          <span class="bgs-help" id="classDropdownHelp">Fills in the class name below. You can also type one yourself.</span>
+        </div>
+        <div class="bgs-status-list" id="stylesStatus" aria-live="polite"></div>
+        <div class="bgs-field">
           <label class="bgs-label" for="classInput">Class Name</label>
           <input class="bgs-input" id="classInput" type="text" placeholder="e.g. card" autocomplete="off" spellcheck="false" aria-describedby="classHelp" />
           <span class="bgs-help" id="classHelp">One class name or a part of it, case-sensitive. A leading dot is ignored.</span>
@@ -41,12 +58,25 @@
     <section class="bgs-section">
       <h2 class="bgs-section-title">How does this tool work?</h2>
       <details class="bgs-groupbox">
+        <summary>Choosing a class</summary>
+        <div class="bgs-groupbox__body">
+          <p>Folder lists your app's <span class="bgs-code">theme</span> folder and the module folders in <span class="bgs-code">themesource</span> that have CSS or SCSS files with classes. CSS Class lists those classes per file: click a file to open it, or type to filter the classes of all files.</p>
+          <p>Choosing a class fills in Class Name and turns on Whole class only. Then click Search. Use the reload button after you change a file.</p>
+          <p>Not listed, but you can type them:</p>
+          <ul class="bgs-list">
+            <li>Classes that SCSS generates: <span class="bgs-code">.col-#{$i}</span> isn't listed, so type <span class="bgs-code">col-6</span></li>
+            <li>Classes that aren't written in these files, such as most <span class="bgs-code">mx-icon-…</span> classes</li>
+          </ul>
+          <p>A listed class isn't always in your app's CSS: files that your styling doesn't import are listed too.</p>
+        </div>
+      </details>
+      <details class="bgs-groupbox">
         <summary>What is searched</summary>
         <div class="bgs-groupbox__body">
           <ul class="bgs-list">
-            <li>The Class field of every widget, layout grid row and column, table cell and container region.</li>
+            <li>Every Class field: of widgets, layout grid rows and columns, table rows and cells, scroll container regions, list items, and of the page or layout itself.</li>
             <li>Dynamic classes: the class names inside quoted text, e.g. <span class="bgs-code">if $currentObject/IsUrgent then 'card--highlight' else ''</span></li>
-            <li>Design properties: the classes their chosen options add, read from your theme's <span class="bgs-code">design-properties.json</span> files. Each one shows as a Design row, e.g. <span class="bgs-code">Spacing / margin-top: M → spacing-outer-top-medium</span></li>
+            <li>Design properties: the classes their chosen options add, read from <span class="bgs-code">themesource/&lt;module&gt;/web/design-properties.json</span> of every module, Marketplace included. Each one shows as a Design row, e.g. <span class="bgs-code">Spacing / margin-top: M → spacing-outer-top-medium</span></li>
             <li>Pages, snippets, layouts, building blocks and page templates in your own modules.</li>
           </ul>
           <p>A class is found when your text is anywhere in it: <span class="bgs-code">card</span> also finds <span class="bgs-code">card--highlight</span> and <span class="bgs-code">discard</span>. Turn on Whole class only to find just <span class="bgs-code">card</span>.</p>
@@ -58,10 +88,12 @@
         <div class="bgs-groupbox__body">
           <ul class="bgs-list">
             <li>The full name of a class built from parts in an expression: for <span class="bgs-code">'card--' + $Status</span>, search for <span class="bgs-code">card--</span>, not <span class="bgs-code">card--active</span></li>
-            <li>Design properties on native pages, and options that set a CSS variable instead of a class</li>
+            <li>Design property options that set a CSS variable instead of a class</li>
+            <li>The native classes of design properties. On a native page, a Design row can show the class for web instead.</li>
+            <li>Design properties defined in your app's <span class="bgs-code">theme</span> folder</li>
             <li>Classes set in pluggable widget properties, such as a dynamic cell class in Data grid 2</li>
-            <li>Marketplace modules and System</li>
-            <li>Classes in your theme's SCSS or in JavaScript</li>
+            <li>Elements in Marketplace modules and System. The classes in their CSS and SCSS files are listed, because your own pages can use them.</li>
+            <li>Where CSS, SCSS or JavaScript uses a class. CSS Class only lists the names.</li>
           </ul>
         </div>
       </details>
@@ -75,7 +107,7 @@
       <details class="bgs-groupbox">
         <summary>Known limitations</summary>
         <div class="bgs-groupbox__body">
-          <p>This tool is built on Mendix's Extensibility API for Studio Pro 11.12. The API is in beta, so behaviour can change between Studio Pro versions.</p>
+          <p>This tool needs Studio Pro 11.12.4 or later. It is built on Mendix's Extensibility API, which is in beta, so behaviour can change between Studio Pro versions.</p>
         </div>
       </details>
     </section>

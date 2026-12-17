@@ -1,14 +1,20 @@
 import { requireElement } from "../../shared/design/dom";
-import { appendStatus } from "../../shared/design/forms";
+import { appendStatus, fillSelect, type SelectGroup } from "../../shared/design/forms";
 import type { RowTarget } from "../../shared/design/runLog";
 import type { Status } from "../../shared/design/status";
+import { TreePicker } from "../../shared/design/TreePicker";
 import { TreeView } from "../../shared/design/TreeView";
 import { type ClassSearcherViewPort, countOf, type SearchResults } from "../ClassSearcherPane";
+import type { StyleFolder } from "../styles/styleFolders";
 
 // The ClassSearcher pane's DOM (pane.html); every element is looked up once, so a markup mismatch fails at load.
 export class PaneView implements ClassSearcherViewPort {
   private readonly doc: Document;
   private readonly form: HTMLFormElement;
+  private readonly folderSelect: HTMLSelectElement;
+  private readonly reloadButton: HTMLButtonElement;
+  private readonly classPicker: TreePicker;
+  private readonly stylesStatus: HTMLElement;
   private readonly classInput: HTMLInputElement;
   private readonly classError: HTMLElement;
   private readonly wholeClassBox: HTMLInputElement;
@@ -22,10 +28,21 @@ export class PaneView implements ClassSearcherViewPort {
   private readonly collapseAllButton: HTMLButtonElement;
   private readonly clearButton: HTMLButtonElement;
   private readonly tree: TreeView;
+  private busy = false;
+  private stylesLoading = false;
+  private folderChosen = false;
 
   constructor(root: HTMLElement) {
     this.doc = root.ownerDocument;
     this.form = requireElement(root, "#classForm", HTMLFormElement);
+    this.folderSelect = requireElement(root, "#folderDropdown", HTMLSelectElement);
+    this.reloadButton = requireElement(root, "#reloadStyles", HTMLButtonElement);
+    this.classPicker = new TreePicker(
+      requireElement(root, "#classPicker", HTMLElement),
+      requireElement(root, "#classDropdown", HTMLButtonElement),
+      "Filter classes",
+    );
+    this.stylesStatus = requireElement(root, "#stylesStatus", HTMLElement);
     this.classInput = requireElement(root, "#classInput", HTMLInputElement);
     this.classError = requireElement(root, "#classError", HTMLElement);
     this.wholeClassBox = requireElement(root, "#wholeClassBox", HTMLInputElement);
@@ -61,12 +78,70 @@ export class PaneView implements ClassSearcherViewPort {
     this.clearButton.addEventListener("click", handler);
   }
 
+  onFolderChange(handler: () => void): void {
+    this.folderSelect.addEventListener("change", () => handler());
+  }
+
+  onClassChange(handler: () => void): void {
+    this.classPicker.onChange(handler);
+  }
+
+  // The user typed in the Class Name field; filling it from the dropdown doesn't count.
+  onQueryInput(handler: () => void): void {
+    this.classInput.addEventListener("input", () => handler());
+  }
+
+  // The reload button beside the folder picker.
+  onReload(handler: () => void): void {
+    this.reloadButton.addEventListener("click", () => handler());
+  }
+
+  readFolder(): string {
+    return this.folderSelect.value;
+  }
+
+  setFolders(folders: readonly StyleFolder[], selectedId: string): void {
+    const placeholder = folders.length === 0 ? "-- No folders with classes --" : "-- Select a folder --";
+    fillSelect(this.doc, this.folderSelect, placeholder, folders.map(({ id, name }) => ({ value: id, text: name })), selectedId);
+  }
+
+  readClassOption(): string {
+    return this.classPicker.value;
+  }
+
+  setClasses(groups: readonly SelectGroup[] | null, selected: string): void {
+    this.folderChosen = groups !== null;
+    this.classPicker.setGroups(groups === null ? "-- Select a folder first --" : "-- Select a class --", groups ?? [], selected);
+    this.updateDisabled();
+  }
+
+  clearClassOption(): void {
+    this.classPicker.clear();
+  }
+
+  setStylesLoading(loading: boolean): void {
+    this.stylesLoading = loading;
+    this.updateDisabled();
+  }
+
+  showStylesStatus(status: Status | null): void {
+    this.stylesStatus.replaceChildren();
+    if (status !== null) {
+      appendStatus(this.doc, this.stylesStatus, status);
+    }
+  }
+
   readQuery(): string {
     return this.classInput.value;
   }
 
   readWholeClass(): boolean {
     return this.wholeClassBox.checked;
+  }
+
+  setWholeClassQuery(className: string): void {
+    this.classInput.value = className;
+    this.wholeClassBox.checked = true;
   }
 
   // Empties the field and puts the cursor in it for the next search.
@@ -111,6 +186,16 @@ export class PaneView implements ClassSearcherViewPort {
     for (const control of [this.classInput, this.wholeClassBox, this.searchButton, this.expandAllButton, this.collapseAllButton, this.clearButton]) {
       control.disabled = busy;
     }
+    this.busy = busy;
+    this.updateDisabled();
     console.debug(`class searcher busy: ${busy}`);
+  }
+
+  // The dropdowns also wait for the files, and CSS class for a folder.
+  private updateDisabled(): void {
+    const waiting = this.busy || this.stylesLoading;
+    this.folderSelect.disabled = waiting;
+    this.reloadButton.disabled = waiting;
+    this.classPicker.disabled = waiting || !this.folderChosen;
   }
 }

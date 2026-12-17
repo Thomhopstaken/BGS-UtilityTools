@@ -6,6 +6,7 @@ import type { UnitAccess } from "../shared/rename/types";
 import { ClassSearcherPane } from "./ClassSearcherPane";
 import { openTarget } from "./openTarget";
 import { searchClass } from "./search/classSearch";
+import { loadStyleFolders } from "./styles/loadStyleFiles";
 import markup from "./ui/pane.html";
 import { PaneView } from "./ui/PaneView";
 
@@ -39,6 +40,7 @@ export const component: Mx.IComponent = {
     };
     const pane = new ClassSearcherPane(view, {
       search: (term) => searchClass(searchModel, term),
+      loadStyles: () => loadStyleFolders(searchModel.files),
       open: (target) =>
         openTarget(
           {
@@ -52,6 +54,12 @@ export const component: Mx.IComponent = {
     view.onSubmit(() => void pane.submit());
     view.onOpen((target) => void pane.open(target));
     view.onClear(() => pane.clear());
+    view.onFolderChange(() => pane.folderChosen());
+    view.onClassChange(() => pane.classChosen());
+    view.onQueryInput(() => pane.queryTyped());
+    view.onReload(() => void pane.loadStyles());
     console.info("class searcher pane ready");
+    // Not awaited: typing a class and searching work meanwhile.
+    void pane.loadStyles();
   },
 };

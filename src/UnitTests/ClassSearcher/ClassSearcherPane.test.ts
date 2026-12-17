@@ -5,11 +5,15 @@ import {
   type ClassSearcherViewPort,
   countOf,
   outcomeOf,
+  stylesWarningOf,
   type SearchResults,
   themeWarningOf,
 } from "../../ClassSearcher/ClassSearcherPane";
 import type { ClassSearchResult, ThemeFiles } from "../../ClassSearcher/search/classSearch";
 import type { ClassMatch } from "../../ClassSearcher/search/findClassUsages";
+import type { LoadedStyleFolders } from "../../ClassSearcher/styles/loadStyleFiles";
+import { styleFolders } from "../../ClassSearcher/styles/styleFolders";
+import type { SelectGroup } from "../../shared/design/forms";
 import type { Status } from "../../shared/design/status";
 import { part, whole } from "./helpers/classBuilders";
 
@@ -22,7 +26,40 @@ class FakeView implements ClassSearcherViewPort {
   shown: Status[] = [];
   results: (SearchResults | null)[] = [];
   busy: boolean[] = [];
+  folder = "";
+  folders: string[] = [];
+  classOption = "";
+  groups: readonly SelectGroup[] | null = null;
+  stylesLoading: boolean[] = [];
+  stylesStatus: Status | null = null;
 
+  setWholeClassQuery(className: string): void {
+    this.query = className;
+    this.wholeClass = true;
+  }
+  readFolder(): string {
+    return this.folder;
+  }
+  setFolders(folders: LoadedStyleFolders["folders"], selectedId: string): void {
+    this.folders = folders.map(({ id }) => id);
+    this.folder = this.folders.includes(selectedId) ? selectedId : "";
+  }
+  readClassOption(): string {
+    return this.classOption;
+  }
+  setClasses(groups: readonly SelectGroup[] | null, selected: string): void {
+    this.groups = groups;
+    this.classOption = (groups ?? []).some(({ items }) => items.some(({ value }) => value === selected)) ? selected : "";
+  }
+  clearClassOption(): void {
+    this.classOption = "";
+  }
+  setStylesLoading(loading: boolean): void {
+    this.stylesLoading.push(loading);
+  }
+  showStylesStatus(status: Status | null): void {
+    this.stylesStatus = status;
+  }
   readQuery(): string {
     return this.query;
   }
@@ -67,11 +104,18 @@ function result(matches: ClassMatch[], documentsSearched = 3, themeFiles: ThemeF
   return { matches, documentsSearched, themeFiles };
 }
 
+function styles(contents: Record<string, string>, failedFiles: string[] = []): LoadedStyleFolders {
+  return { folders: styleFolders(Object.entries(contents).map(([path, content]) => ({ path, content }))), failedFiles };
+}
+
+const CARD = "themesource/design/web/_card.scss";
+
 function setup(overrides: Partial<ClassSearcherDeps> = {}) {
   const view = new FakeView();
   const deps = {
     search: vi.fn(async () => result([match("A", "c1"), match("A", "c2"), match("B", null)])),
     open: vi.fn(async () => undefined),
+    loadStyles: vi.fn(async () => styles({ "theme/web/main.scss": ".app {}", [CARD]: ".card { &--big {} }" })),
     now: () => new Date(2026, 10, 6, 12, 0, 0),
     ...overrides,
   };
@@ -151,6 +195,123 @@ describe("ClassSearcherPane.submit", () => {
     finish(result([]));
     await first;
     expect(search).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ClassSearcherPane.loadStyles", () => {
+  it("lists the folders, without classes until one is chosen", async () => {
+    const { view, pane } = setup();
+    await pane.loadStyles();
+    expect(view.folders).toEqual(["theme", "themesource/design"]);
+    expect(view.groups).toBeNull();
+    expect(view.stylesStatus).toBeNull();
+    expect(view.stylesLoading).toEqual([true, false]);
+    expect(view.busy).toEqual([]);
+  });
+
+  it("keeps the folder and class on a reload, and shows new classes", async () => {
+    const loadStyles = vi.fn(async () => styles({ "theme/web/main.scss": ".app {}", [CARD]: ".card { &--big {} }" }));
+    const { view, pane } = setup({ loadStyles });
+    await pane.loadStyles();
+    view.folder = "themesource/design";
+    view.classOption = `${CARD}|card`;
+    loadStyles.mockResolvedValueOnce(styles({ [CARD]: ".card {} .new {}" }));
+    await pane.loadStyles();
+    expect(view).toMatchObject({ folder: "themesource/design", classOption: `${CARD}|card` });
+    expect(view.groups?.map(({ items }) => items.map(({ text }) => text))).toEqual([["card", "new"]]);
+  });
+
+  it("drops a folder or class that is gone, and leaves the class name", async () => {
+    const loadStyles = vi.fn(async () => styles({ "theme/web/main.scss": ".app {}", [CARD]: ".card { &--big {} }" }));
+    const { view, pane } = setup({ loadStyles });
+    await pane.loadStyles();
+    Object.assign(view, { folder: "themesource/design", classOption: `${CARD}|card`, query: "card" });
+    loadStyles.mockResolvedValueOnce(styles({ [CARD]: ".new {}" }));
+    await pane.loadStyles();
+    expect(view).toMatchObject({ folder: "themesource/design", classOption: "", query: "card" });
+    loadStyles.mockResolvedValueOnce(styles({ "theme/a.css": ".a {}" }));
+    await pane.loadStyles();
+    expect(view).toMatchObject({ folder: "", groups: null });
+  });
+
+  it("warns when it fails, and a typed class can still be searched", async () => {
+    const { view, deps, pane } = setup({ loadStyles: async () => Promise.reject(new Error("offline")) });
+    await pane.loadStyles();
+    expect(view.stylesStatus).toEqual({ tone: "warning", text: "Could not read the CSS and SCSS files: offline. You can still type a class name." });
+    expect(view.stylesLoading).toEqual([true, false]);
+    view.query = "card";
+    await pane.submit();
+    expect(deps.search).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a second load while one runs, and allows a search meanwhile", async () => {
+    let finish: (value: LoadedStyleFolders) => void = () => undefined;
+    const loadStyles = vi.fn(() => new Promise<LoadedStyleFolders>((resolve) => (finish = resolve)));
+    const { view, deps, pane } = setup({ loadStyles });
+    const first = pane.loadStyles();
+    await pane.loadStyles();
+    view.query = "card";
+    await pane.submit();
+    finish(styles({}));
+    await first;
+    expect(loadStyles).toHaveBeenCalledTimes(1);
+    expect(deps.search).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ClassSearcherPane choosing a class", () => {
+  it("shows the classes of the chosen folder per file, and leaves the class name", async () => {
+    const { view, pane } = setup();
+    await pane.loadStyles();
+    view.query = "typed";
+    view.folder = "themesource/design";
+    pane.folderChosen();
+    expect(view.groups?.map(({ label, items }) => [label, items.map(({ text }) => text)])).toEqual([["_card.scss", ["card", "card--big"]]]);
+    expect(view).toMatchObject({ query: "typed", wholeClass: false, classOption: "" });
+    view.folder = "";
+    pane.folderChosen();
+    expect(view.groups).toBeNull();
+  });
+
+  it("fills the class name, turns on Whole class only, and doesn't search yet", async () => {
+    const { view, deps, pane } = setup();
+    view.fieldErrors = ["Enter a class name."];
+    view.classOption = `${CARD}|card--big`;
+    pane.classChosen();
+    expect(view).toMatchObject({ query: "card--big", wholeClass: true, fieldErrors: [] });
+    expect(deps.search).not.toHaveBeenCalled();
+    await pane.submit();
+    expect(deps.search).toHaveBeenCalledWith(whole("card--big"));
+  });
+
+  it("changes nothing when the placeholder is chosen", () => {
+    const { view, pane } = setup();
+    view.query = "typed";
+    pane.classChosen();
+    expect(view).toMatchObject({ query: "typed", wholeClass: false });
+  });
+
+  it("resets the chosen class when a class name is typed", () => {
+    const { view, pane } = setup();
+    Object.assign(view, { classOption: `${CARD}|card`, query: "card-x", wholeClass: true });
+    pane.queryTyped();
+    expect(view).toMatchObject({ classOption: "", query: "card-x", wholeClass: true });
+  });
+
+  it("resets the chosen class on Clear, but not the folder or the checkbox", () => {
+    const { view, pane } = setup();
+    Object.assign(view, { folder: "theme", classOption: `${CARD}|card`, query: "card", wholeClass: true });
+    pane.clear();
+    expect(view).toMatchObject({ folder: "theme", classOption: "", query: "", wholeClass: true });
+  });
+});
+
+describe("stylesWarningOf", () => {
+  it("warns when there are no classes or not every file was read", () => {
+    expect(stylesWarningOf(2, [])).toBeNull();
+    expect(stylesWarningOf(0, [])?.text).toBe("No classes were found in CSS or SCSS files. You can still type a class name.");
+    expect(stylesWarningOf(0, ["a.css"])?.text).toBe("No classes were found in CSS or SCSS files. Could not read 1 file: a.css. You can still type a class name.");
+    expect(stylesWarningOf(2, ["a", "b", "c", "d"])).toEqual({ tone: "warning", text: "Not all classes are listed. Could not read 4 files: a, b, c and 1 more." });
   });
 });
 

@@ -168,6 +168,25 @@ select.bgs-input { padding-right: var(--space-1); }
 .bgs-field__row { display: flex; gap: var(--space-1); }
 .bgs-field__row > .bgs-input { flex: 1; min-width: 0; }
 
+/* TreePicker: a select for long grouped lists; groups fold, typing filters */
+.bgs-picker { position: relative; }
+.bgs-picker__button { display: flex; align-items: center; gap: var(--space-2); padding-right: var(--space-2); text-align: left; white-space: nowrap; overflow: hidden; cursor: default; }
+.bgs-picker__button::after { content: "\203A"; margin-left: auto; font-size: 16px; line-height: 1; transform: rotate(90deg); }
+.bgs-picker__popup { position: absolute; z-index: 10; top: calc(100% + 2px); left: 0; right: 0; padding: var(--space-2); border: 1px solid var(--border-control); border-radius: var(--radius-md); background: var(--surface); }
+.bgs-picker__popup[hidden], .bgs-picker__empty[hidden] { display: none; }
+.bgs-picker__list { list-style: none; margin: var(--space-1) 0 0; padding: 0; max-height: 45vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.bgs-picker__row { display: flex; align-items: baseline; gap: var(--space-1); padding: 2px var(--space-1); border-radius: var(--radius-sm); color: var(--ink); line-height: 18px; cursor: pointer; }
+.bgs-picker__row:hover { background: var(--surface-sunken); }
+.bgs-picker__row[data-active] { outline: 1px solid var(--focus-ring); outline-offset: -1px; }
+.bgs-picker__row--group { font-weight: 600; color: var(--ink-strong); }
+.bgs-picker__row--group::before { content: "\203A"; flex: none; width: 14px; text-align: center; font-size: 16px; line-height: 1; color: var(--accent-text); }
+.bgs-picker__row--group[aria-expanded="true"]::before { transform: rotate(90deg); }
+.bgs-picker__row--item { padding-left: 26px; font-family: var(--font-mono); font-size: 12px; }
+.bgs-picker__row[aria-selected="true"] { background: var(--info-bg); font-weight: 600; }
+.bgs-picker__text { min-width: 0; overflow-wrap: anywhere; }
+.bgs-picker__n { margin-left: auto; padding-left: var(--space-2); color: var(--ink-muted); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.bgs-picker__empty { margin: 0; padding: var(--space-2) var(--space-1) 0; color: var(--ink-muted); }
+
 /* Run log: header, counts, groups of rows */
 .bgs-runlog { margin-top: var(--space-3); border: 1px solid var(--hairline); border-radius: var(--radius-md); overflow: hidden; }
 .bgs-runlog[hidden] { display: none; }

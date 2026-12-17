@@ -42,6 +42,7 @@ describe.each(PANES)("$tool pane markup", ({ tool, path, slots }) => {
 describe.each([
   { tool: "NameChanger", path: "src/NameChanger/ui/pane.html", select: "moduleDropdown", button: "reloadModules", label: "Reload modules" },
   { tool: "PreFixer", path: "src/PreFixer/ui/pane.html", select: "prefixDropdown", button: "reloadPrefixes", label: "Reload prefixes" },
+  { tool: "ClassSearcher", path: "src/ClassSearcher/ui/pane.html", select: "folderDropdown", button: "reloadStyles", label: "Reload folders and classes" },
 ])("$tool reload button", ({ path, select, button, label }) => {
   const markup = read(path);
 
@@ -70,7 +71,7 @@ describe("ClassSearcher pane markup", () => {
   const markup = read("src/ClassSearcher/ui/pane.html");
 
   it("has every element PaneView looks up, once", () => {
-    const ids = ["classForm", "classInput", "classHelp", "classError", "searchButton", "outcome", "results", "resultsMeta", "countElements", "countDocuments", "expandAll", "collapseAll", "clearResults", "resultTree"];
+    const ids = ["folderDropdown", "reloadStyles", "classPicker", "classDropdown", "stylesStatus", "wholeClassBox", "classForm", "classInput", "classHelp", "classError", "searchButton", "outcome", "results", "resultsMeta", "countElements", "countDocuments", "expandAll", "collapseAll", "clearResults", "resultTree"];
     for (const id of ids) {
       expect(markup.split(`id="${id}"`).length - 1, id).toBe(1);
     }

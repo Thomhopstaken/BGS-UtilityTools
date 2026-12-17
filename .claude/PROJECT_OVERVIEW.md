@@ -2,7 +2,7 @@
 
 ## 1. What this is
 
-BGS-UtilityTools is a **Mendix Studio Pro web extension** written in TypeScript on `@mendix/extensions-api` (`0.11.2-mendix.11.12.2`, beta). Studio Pro hosts it in an embedded browser (WebView2), where it can read and change the open app model.
+BGS-UtilityTools is a **Mendix Studio Pro web extension** written in TypeScript on `@mendix/extensions-api` (`0.11.2-mendix.11.12.2`, beta); it needs Studio Pro 11.12.4 or later. Studio Pro hosts it in an embedded browser (WebView2), where it can read and change the open app model.
 
 
 | #   | Tool                                                                                                                     | Status                                   |
@@ -52,7 +52,7 @@ Studio Pro
 **Shared code** (`src/shared`), used by the tools:
 
 - `shared/rename/`: the generic rename job. Runner (`RenameJob.ts`: `runJob`, stages, batches), `JobScope`, `JobReport`, `QualifiedNameRenames`, `DocumentNameRegistry`, `ReferenceIndex`, `ReferenceUpdater` and `createReferenceUpdaters`, `existingReferences` (one save per unit), `JobTimings`, `UnitInfoCache`, `loadInScope`, run log groups, reserved names, Marketplace modules, and `rewrite/` (walker, with `walkElementsWithPath` for the ancestors; qualified-name rewrite). The ClassSearcher reuses `loadInScope`, `UnitInfoCache`, the Marketplace modules and the walker, read-only.
-- `shared/design/`: the design system code. Styles, `mountPane` (fills the `[data-bgs-mark]`, `[data-bgs-runlog]` and `[data-bgs-footer]` slots), `RunLogView` with `runLog.html` and the run log model, `TreeView` with the tree model (`tree.ts`), `footer.html` (the credits), `forms.ts` (selects, status messages), theme, DOM helpers.
+- `shared/design/`: the design system code. Styles, `mountPane` (fills the `[data-bgs-mark]`, `[data-bgs-runlog]` and `[data-bgs-footer]` slots), `RunLogView` with `runLog.html` and the run log model, `TreeView` with the tree model (`tree.ts`), `TreePicker` with its rows (`pickerRows.ts`), `footer.html` (the credits), `forms.ts` (selects, status messages), theme, DOM helpers.
 - Every pane: the header reads `BGS-UtilityTools - ToolName` next to the BGS mark (the product name in `bgs-pane-title__product`), and the credits footer ends the pane.
 
 **Pane behaviour:**
@@ -306,9 +306,10 @@ ToDo.md                    roadmap
 src/manifest.json          main script and UI entry points (namechangerpane, prefixerpane, classsearcherpane)
 src/main.ts                panes, Extensions menu, domain model context menus
 src/global.d.ts            .html/.css/.svg imports as strings
-src/shared/design/         BGS-UtilityTools design system: tokens.css, bundle.css (incl. run log and tree), bgs-mark.svg,
+src/shared/design/         BGS-UtilityTools design system: tokens.css, bundle.css (incl. run log, tree and tree picker), bgs-mark.svg,
                            theme, pane mount, DOM helpers, status, forms, runLog (model), RunLogView + runLog.html,
-                           tree (model), TreeView, footer.html
+                           tree (model), TreeView, pickerRows (model), TreePicker,
+                           footer.html
 src/shared/rename/         generic rename job: RenameJob (runner, stages), RenamePlanner (batches), JobScope,
                            JobReport, QualifiedNameRenames, DocumentNameRegistry, ReferenceIndex, ReferenceUpdater,
                            referenceTypes, existingReferences, JobTimings, UnitInfoCache, loadInScope,
@@ -322,6 +323,8 @@ src/ClassSearcher/         §12
   openTarget.ts            opens a result row in Studio Pro
   search/                  classTokens (Class field and expression literals), structure (parent widget and labels),
                            findClassUsages (one document), classSearch (all documents in scope)
+  styles/                  loadStyleFiles (reads the CSS and SCSS files), cssClasses (file → class names), styleFolders (the
+                           Folder and CSS Class dropdowns)
   theme/                   loadDesignProperties (reads design-properties.json), designProperties (saved value → class)
   results/                 resultTree (matches → TreeNodes)
   ui/                      pane.html, PaneView.ts (DOM)
@@ -419,6 +422,15 @@ Navigation, App Settings (after startup, before shutdown, health check, workflow
 
 A pane (Extensions ▸ BGS-UtilityTools ▸ ClassSearcher) that finds every element using a CSS class, by its name or a part of it, and shows the results as a tree. It only reads the app: no confirmation, no progress dialog; the pane is busy while a search runs.
 
+**Choosing a class (lead, 2026-12-17, `styles/`):** the Folder and CSS Class dropdowns list the classes in the app's `.css` and `.scss` files; the Class Name field stays, and is what Search uses.
+
+- A folder is `theme`, or a direct subfolder of `themesource`, Marketplace included (read only). CSS Class is a `TreePicker`: one row per file that opens and closes, with a filter (any case, anywhere in the class); a standard select was far too long (lead, 2026-12-17). Files and folders without classes are left out. A file name that a folder has twice shows its path in the folder.
+- Choosing a class fills Class Name and turns "Whole class only" on. Typing resets CSS Class. Clear resets CSS Class, but keeps the folder and the checkbox.
+- The files are read when the pane opens and with the reload button, not on a search. A failure is a warning; typing a class still works.
+- Our own parser (`cssClasses.ts`) resolves nested SCSS and `&`. Not listed: names with `#{…}`, such as classes made in a loop, and classes that aren't written in these files, such as most `mx-icon-…` classes.
+- Compared with the compiled CSS of three local apps (2026-12-17): a sample of the missing classes were all generated or icon classes. It also lists some classes of files the app doesn't use.
+- Confirmed in Studio Pro (lead, 2026-12-17): `app.files` lists and reads these files; 207 files in 213 ms (BGS Tracks).
+
 **Search rules (lead, 2026-11-06):**
 
 - **Partial match** (lead, 2026-12-17; was exact only): the text is found anywhere in a class, so `card` also finds `card--highlight` and `discard`. The "Whole class only" checkbox, off by default, finds just `card` (`SearchTerm.wholeClass`, `search/classTokens.ts`).
@@ -433,11 +445,13 @@ A pane (Extensions ▸ BGS-UtilityTools ▸ ClassSearcher) that finds every elem
 
 - Toggle → its `class`; dropdown, color picker and button group → the option's `class`; multi-select → one value per selected option; Spacing → one value per side (`margin-top`).
 - An element uses the definitions of its own type (or pluggable widget id), then `Button` for buttons, then `Widget`. Documents use `FormBase`; layout grid rows and columns, table rows and cells and container regions only their own type.
+- **Native pages get the web class** (open, found in the code 2026-12-17): the search doesn't know whether a page is native. In BGS Tracks 30 options have the same type and name in `native` and `web`, so `Background color: Brand Primary` gives `background-primary` instead of `backgroundBrandPrimary`.
+- Definitions in the app's `theme` folder aren't read (lead, 2026-12-17).
 - Values saved under a name in `oldNames` are found and shown under the current name.
 - When modules define the same option with different classes, all of them count; the Mendix docs rank modules by compile order (Marketplace modules, UI resources modules, own modules), which isn't applied.
 - Files that can't be read give a warning; the Class and Dynamic results still show.
 - Checked on the saved documents of three apps (2026-12-16): every design property value had a definition.
-- Confirmed in Studio Pro (lead, 2026-12-17): the `app.files` glob matches one folder with `*`, its paths work in `getFile` without a manifest permission, and `appearance.designProperties` has the same structure as in the saved documents. A few results were compared with Studio Pro's Resulting class. A search took about 8 seconds.
+- Confirmed in Studio Pro (lead, 2026-12-17): the `app.files` glob matches one folder with `*` and any depth with `**` (all 207 CSS and SCSS files of BGS Tracks, listed in 133 ms), its paths work in `getFile` without a manifest permission, and `appearance.designProperties` has the same structure as in the saved documents. A few results were compared with Studio Pro's Resulting class. A search took about 8 seconds.
 
 **Results (lead, 2026-11-06):** three levels, document › parent widget › element holding the class (`results/resultTree.ts`, `search/structure.ts`):
 
@@ -451,7 +465,7 @@ A matching row shows its fields ("Class", "Dynamic", "Design") with the searched
 
 ### Not found (the pane's "What isn't found")
 
-The full name of a class built from parts in an expression, design properties on native pages, design property options that set a CSS variable, classes in pluggable widget properties (such as a Data grid 2 dynamic cell class), Marketplace modules and System, and classes in theme SCSS or JavaScript.
+The full name of a class built from parts in an expression, the native classes of design properties, design property options that set a CSS variable, design properties defined in the app's `theme` folder, classes in pluggable widget properties (such as a Data grid 2 dynamic cell class), elements in Marketplace modules and System, and where CSS, SCSS or JavaScript uses a class.
 
 ### Open assumptions (UNVERIFIED, in the code)
 

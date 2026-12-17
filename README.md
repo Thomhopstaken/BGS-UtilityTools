@@ -2,7 +2,7 @@
 
 A Mendix Studio Pro extension by Blue Green Solutions: A set of tools to make tedious mendix tasks easier.
 
-It adds **Extensions ▸ BGS-UtilityTools** to Studio Pro's menu. Built on `@mendix/extensions-api` `0.11.2-mendix.11.12.2` (Studio Pro 11.12). The API is in beta and can change between Studio Pro versions.
+It adds **Extensions ▸ BGS-UtilityTools** to Studio Pro's menu. Built on `@mendix/extensions-api` `0.11.2-mendix.11.12.2`; needs Studio Pro 11.12.4 or later. The API is in beta and can change between Studio Pro versions.
 
 ## Installation
 
@@ -57,12 +57,14 @@ Domain models, module settings, module security, view entity sources, document t
 
 Finds where a CSS class is used. It never changes your app.
 
-- Enter one class name or a part of it; a leading `.` is ignored (`.card` = `card`).
+- Choose a class under **Folder** and **CSS Class**, or type one. The dropdowns list the classes in the CSS and SCSS files of your `theme` folder and of each module in `themesource`, per file: click a file to open it, or type to filter. Choosing one turns on **Whole class only**.
+- Not listed, but you can type them: classes that SCSS generates (type `col-6` for `.col-#{$i}`), and classes that aren't written in these files, such as most `mx-icon-…` classes. A listed class isn't always in your app's CSS: files that your styling doesn't import are listed too. Use the reload button after you change a file.
+- Type one class name or a part of it; a leading `.` is ignored (`.card` = `card`).
 - Finds your text anywhere in a class: `card` also finds `card--big` and `discard`. Turn on **Whole class only** to find just `card`.
 - Upper and lower case matter, like in CSS: `card` doesn't find `Card`.
-- Searches the **Class** field, and the string literals in the **Dynamic classes** expression. Of a class built from parts (`'card--' + $Status`), only the quoted part is found: search `card--`, not `card--active`.
-- Also finds classes added by **design properties**, read from your theme's `themesource/*/web/design-properties.json` files. Web only: design properties on native pages aren't supported, and options that set a CSS variable have no class.
-- Searches pages, snippets, layouts, building blocks and page templates in your own modules; Marketplace modules are skipped.
+- Searches every **Class** field (of widgets, rows, columns, cells, regions, list items, and the page or layout itself), and the string literals in the **Dynamic classes** expression. Of a class built from parts (`'card--' + $Status`), only the quoted part is found: search `card--`, not `card--active`.
+- Also finds classes added by **design properties**, read from `themesource/<module>/web/design-properties.json` of every module; your app's `theme` folder isn't read. Web only: native classes aren't found, and on a native page a **Design** row can show the class for web instead. Options that set a CSS variable have no class.
+- Searches pages, snippets, layouts, building blocks and page templates in your own modules; Marketplace modules are skipped. It doesn't show where CSS, SCSS or JavaScript uses a class.
 - Results show as a tree: document › parent widget › element. Click a row to open it in Studio Pro.
 
 ### Before you run the NameChanger or PreFixer
