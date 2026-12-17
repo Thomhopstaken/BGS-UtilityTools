@@ -5,7 +5,7 @@ import type { ClassField, ClassMatch, FieldHit } from "../search/findClassUsages
 import type { StructureNode } from "../search/structure";
 
 // Field keys as the tree shows them; short, so the values line up.
-const FIELD_KEYS: Readonly<Record<ClassField, string>> = { class: "Class", dynamicClasses: "Dynamic" };
+const FIELD_KEYS: Readonly<Record<ClassField, string>> = { class: "Class", dynamicClasses: "Dynamic", designProperty: "Design" };
 
 type Draft = {
   readonly label: string;

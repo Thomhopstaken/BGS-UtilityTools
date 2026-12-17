@@ -42,6 +42,7 @@
           <ul class="bgs-list">
             <li>The Class field of every widget, layout grid row and column, table cell and container region.</li>
             <li>Dynamic classes: the class names inside quoted text, e.g. <span class="bgs-code">if $currentObject/IsUrgent then 'card--highlight' else ''</span></li>
+            <li>Design properties: the classes their chosen options add, read from your theme's <span class="bgs-code">design-properties.json</span> files. Each one shows as a Design row, e.g. <span class="bgs-code">Spacing / margin-top: M → spacing-outer-top-medium</span></li>
             <li>Pages, snippets, layouts, building blocks and page templates in your own modules.</li>
           </ul>
           <p>Matching is exact and case-sensitive, like CSS: <span class="bgs-code">card</span> doesn't find <span class="bgs-code">card--highlight</span> or <span class="bgs-code">Card</span>.</p>
@@ -52,7 +53,7 @@
         <div class="bgs-groupbox__body">
           <ul class="bgs-list">
             <li>Class names built from parts in an expression, e.g. <span class="bgs-code">'card--' + $Status</span></li>
-            <li>Classes added by design properties</li>
+            <li>Design properties on native pages, and options that set a CSS variable instead of a class</li>
             <li>Classes set in pluggable widget properties, such as a dynamic cell class in Data grid 2</li>
             <li>Marketplace modules and System</li>
             <li>Classes in your theme's SCSS or in JavaScript</li>

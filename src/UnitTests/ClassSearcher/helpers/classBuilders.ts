@@ -8,6 +8,26 @@ export function appearance(cls = "", dynamicClasses: string | null = null): Prop
   return element("Pages$Appearance", { class: cls, dynamicClasses, style: "", designProperties: [] });
 }
 
+// Design property values as the model saves them.
+export function toggleOn(key: string): Props {
+  return element("Pages$DesignPropertyValue", { key, value: element("Pages$ToggleDesignPropertyValue") });
+}
+
+export function optionOf(key: string, option: string): Props {
+  return element("Pages$DesignPropertyValue", { key, value: element("Pages$OptionDesignPropertyValue", { option }) });
+}
+
+// Spacing ("margin-top" options) or a multi-select (toggles).
+export function compound(key: string, properties: Props[]): Props {
+  return element("Pages$DesignPropertyValue", { key, value: element("Pages$CompoundDesignPropertyValue", { properties }) });
+}
+
+// Sets the element's design properties; returns the element.
+export function withDesign(target: Props, ...designProperties: Props[]): Props {
+  (target.appearance as Props).designProperties = designProperties;
+  return target;
+}
+
 export function container(name: string, cls = "", widgets: Props[] = [], dynamicClasses: string | null = null): Props {
   return widget("Pages$DivContainer", name, { appearance: appearance(cls, dynamicClasses), widgets });
 }

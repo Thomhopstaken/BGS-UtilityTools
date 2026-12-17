@@ -10,6 +10,8 @@ const line: SearchedDocument = { id: "s1", qualifiedName: "Sales.SNIP_Line", kin
 const classHit: FieldHit = { field: "class", value: "card x", ranges: [[0, 4]] };
 const dynamicHit: FieldHit = { field: "dynamicClasses", value: "'card'", ranges: [[1, 5]] };
 
+const designHit = (property: string): FieldHit => ({ field: "designProperty", value: `${property}: On → card`, ranges: [[property.length + 7, property.length + 11]] });
+
 const node = (id: string) => ({ id, label: id, type: id.startsWith("container") ? "Container" : "" });
 
 function match(document: SearchedDocument, parent: string | null, element: string | null, hits: FieldHit[] = [classHit]): ClassMatch {
@@ -68,6 +70,13 @@ describe("buildResultTree", () => {
   it("keeps the field values and hits", () => {
     const [root] = buildResultTree([match(overview, null, "containerA", [dynamicHit])]);
     expect(root.children[0].fields).toEqual([{ key: "Dynamic", value: "'card'", hits: [[1, 5]] }]);
+  });
+
+  it("shows every hit of one element as its own row and counts the element once", () => {
+    const [root] = buildResultTree([match(overview, null, "containerA", [classHit, dynamicHit, designHit("Card style"), designHit("Boxed")])]);
+    expect(outline([root])).toEqual(["Sales.Order_Overview(1)", "  containerA(1)[Class][Dynamic][Design][Design]"]);
+    const design = root.children[0].fields[2];
+    expect(design.value.slice(...design.hits[0])).toBe("card");
   });
 
   it("returns no roots without matches", () => {

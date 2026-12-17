@@ -4,7 +4,7 @@ import type { DocumentKind } from "../../ClassSearcher/documentKinds";
 import { type ClassSearchModel, searchClass } from "../../ClassSearcher/search/classSearch";
 import { snippet } from "../NameChanger/helpers/pageBuilders";
 import { fakeUnitAccess, fakeUnitInfo } from "../shared/helpers/fakes";
-import { buildingBlock, container, layout, pageTemplate, styledPage } from "./helpers/classBuilders";
+import { buildingBlock, container, layout, pageTemplate, styledPage, toggleOn, withDesign } from "./helpers/classBuilders";
 
 type Unit = Primitives.UnitBase;
 
@@ -13,7 +13,7 @@ function withId<T extends object>(id: string, unit: T): Unit {
   return Object.assign(unit, { $ID: id }) as unknown as Unit;
 }
 
-function model(documents: Partial<Record<DocumentKind, { units: Unit[]; infos: Readonly<Primitives.UnitInfo>[] }>>) {
+function model(documents: Partial<Record<DocumentKind, { units: Unit[]; infos: Readonly<Primitives.UnitInfo>[] }>>, themeFiles: Record<string, string> = {}) {
   const access = (kind: DocumentKind) => fakeUnitAccess(documents[kind]?.units ?? [], documents[kind]?.infos ?? []);
   const fakes = {
     page: access("page"),
@@ -30,6 +30,10 @@ function model(documents: Partial<Record<DocumentKind, { units: Unit[]; infos: R
       ],
     },
     documents: fakes,
+    files: {
+      getFiles: async () => Object.keys(themeFiles),
+      getFile: async (path) => themeFiles[path],
+    },
   };
   return { searchModel, fakes };
 }
@@ -89,6 +93,26 @@ describe("searchClass", () => {
     });
     const result = await searchClass(searchModel, "card");
     expect(result.matches[0].document.qualifiedName).toBe("Sales.p1");
+  });
+
+  it("finds classes added by design properties, and reports the theme files", async () => {
+    const page = styledPage([withDesign(container("c1"), toggleOn("Card style"))]);
+    const { searchModel } = model(
+      { page: { units: [withId("p1", page)], infos: [fakeUnitInfo("p1", "Pages$Page", "Sales", "Own")] } },
+      { "themesource/a/web/design-properties.json": '{"DivContainer":[{"name":"Card style","type":"Toggle","class":"card"}]}', "themesource/b/web/design-properties.json": "{" },
+    );
+    const result = await searchClass(searchModel, "card");
+    expect(result.matches.map((match) => match.hits[0].value)).toEqual(["Card style: On → card"]);
+    expect(result.themeFiles).toEqual({ read: 1, failed: ["themesource/b/web/design-properties.json"] });
+  });
+
+  it("still finds the Class field without theme files", async () => {
+    const { searchModel } = model({
+      page: { units: [withId("p1", styledPage([container("c1", "card")]))], infos: [fakeUnitInfo("p1", "Pages$Page", "Sales", "Own")] },
+    });
+    const result = await searchClass(searchModel, "card");
+    expect(result.matches).toHaveLength(1);
+    expect(result.themeFiles).toEqual({ read: 0, failed: [] });
   });
 
   it("fails when loading fails", async () => {

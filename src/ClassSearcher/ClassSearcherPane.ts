@@ -3,7 +3,7 @@ import type { Status } from "../shared/design/status";
 import type { TreeNode } from "../shared/design/tree";
 import { searchedKindsText } from "./documentKinds";
 import { buildResultTree, countResults } from "./results/resultTree";
-import type { ClassSearchResult } from "./search/classSearch";
+import type { ClassSearchResult, ThemeFiles } from "./search/classSearch";
 import { normalizeClassQuery } from "./validation";
 
 // What the results frame shows after a search with matches.
@@ -100,6 +100,10 @@ export class ClassSearcherPane {
       const elements = countResults(nodes);
       this.view.clearOutcome();
       this.view.showOutcome(outcomeOf(className, elements, nodes.length, result.documentsSearched));
+      const themeWarning = themeWarningOf(result.themeFiles);
+      if (themeWarning !== null) {
+        this.view.showOutcome(themeWarning);
+      }
       if (nodes.length > 0) {
         this.view.showResults({ nodes, meta: runLogMeta(started, this.now()), elements, documents: nodes.length });
       }
@@ -133,6 +137,17 @@ export function outcomeOf(className: string, elements: number, documents: number
     tone: "success",
     text: `Found ${countOf(elements, "element", "elements")} using ${className} in ${countOf(documents, "document", "documents")}.`,
   };
+}
+
+// Says when classes added by design properties can be missing from the results; null when all files were read.
+export function themeWarningOf({ read, failed }: ThemeFiles): Status | null {
+  if (read === 0) {
+    return { tone: "warning", text: "Design properties were not searched: no design-properties.json could be read." };
+  }
+  if (failed.length > 0) {
+    return { tone: "warning", text: `Not all design properties were searched. Could not read ${failed.join(", ")}.` };
+  }
+  return null;
 }
 
 function errorMessage(error: unknown): string {

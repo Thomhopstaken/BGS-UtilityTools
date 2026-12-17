@@ -6,8 +6,9 @@ import {
   countOf,
   outcomeOf,
   type SearchResults,
+  themeWarningOf,
 } from "../../ClassSearcher/ClassSearcherPane";
-import type { ClassSearchResult } from "../../ClassSearcher/search/classSearch";
+import type { ClassSearchResult, ThemeFiles } from "../../ClassSearcher/search/classSearch";
 import type { ClassMatch } from "../../ClassSearcher/search/findClassUsages";
 import type { Status } from "../../shared/design/status";
 
@@ -57,8 +58,8 @@ function match(documentId: string, elementId: string | null): ClassMatch {
   };
 }
 
-function result(matches: ClassMatch[], documentsSearched = 3): ClassSearchResult {
-  return { className: "card", matches, documentsSearched };
+function result(matches: ClassMatch[], documentsSearched = 3, themeFiles: ThemeFiles = { read: 2, failed: [] }): ClassSearchResult {
+  return { className: "card", matches, documentsSearched, themeFiles };
 }
 
 function setup(overrides: Partial<ClassSearcherDeps> = {}) {
@@ -108,6 +109,14 @@ describe("ClassSearcherPane.submit", () => {
     await pane.submit();
     expect(view.outcome).toEqual([{ tone: "warning", text: "No element uses card in 12 documents." }]);
     expect(view.results).toEqual([null]);
+  });
+
+  it("shows the results and a warning when design properties could not be read", async () => {
+    const { view, pane } = setup({ search: async () => result([match("A", "c1")], 3, { read: 0, failed: [] }) });
+    view.query = "card";
+    await pane.submit();
+    expect(view.outcome.map((status) => status.tone)).toEqual(["success", "warning"]);
+    expect(view.results[view.results.length - 1]).toMatchObject({ elements: 1 });
   });
 
   it("shows an error when the search fails", async () => {
@@ -172,6 +181,20 @@ describe("countOf", () => {
       "1 element",
       "2 elements",
     ]);
+  });
+});
+
+describe("themeWarningOf", () => {
+  it("warns when no file or not every file was read", () => {
+    expect(themeWarningOf({ read: 3, failed: [] })).toBeNull();
+    expect(themeWarningOf({ read: 0, failed: ["a.json"] })).toEqual({
+      tone: "warning",
+      text: "Design properties were not searched: no design-properties.json could be read.",
+    });
+    expect(themeWarningOf({ read: 1, failed: ["a.json", "b.json"] })).toEqual({
+      tone: "warning",
+      text: "Not all design properties were searched. Could not read a.json, b.json.",
+    });
   });
 });
 

@@ -322,6 +322,7 @@ src/ClassSearcher/         §12
   openTarget.ts            opens a result row in Studio Pro
   search/                  classTokens (Class field and expression literals), structure (parent widget and labels),
                            findClassUsages (one document), classSearch (all documents in scope)
+  theme/                   loadDesignProperties (reads design-properties.json), designProperties (saved value → class)
   results/                 resultTree (matches → TreeNodes)
   ui/                      pane.html, PaneView.ts (DOM)
 src/PreFixer/              §11
@@ -423,8 +424,19 @@ A pane (Extensions ▸ BGS-UtilityTools ▸ ClassSearcher) that finds every elem
 - **Exact and case-sensitive**, like CSS: `card` doesn't find `card--highlight` or `Card`. One class per search; a leading `.` is dropped.
 - **Class field** (`appearance.class`): split on whitespace.
 - **Dynamic classes** (`appearance.dynamicClasses`, an expression): only the classes inside its `'…'` string literals. A class built from parts (`'card--' + $Status`) can't be found.
+- **Design properties** (`appearance.designProperties`, lead, 2026-12-16): the API has no "Resulting class" field, so the classes are computed (below). Web only.
 - **Scope:** pages, snippets, layouts, building blocks and page templates in the app's own modules (`documentKinds.ts`). Marketplace modules and System are skipped.
 - Every search loads the documents fresh (`loadInScope`, batches of 100), so edits since the last search are seen.
+
+**Design properties** (`theme/`): the model saves only the property and the chosen option; the class is in `themesource/<module>/web/design-properties.json`. Every search reads those files of all modules, Marketplace included, through `app.files`.
+
+- Toggle → its `class`; dropdown, color picker and button group → the option's `class`; multi-select → one value per selected option; Spacing → one value per side (`margin-top`).
+- An element uses the definitions of its own type (or pluggable widget id), then `Button` for buttons, then `Widget`. Documents use `FormBase`; layout grid rows and columns, table rows and cells and container regions only their own type.
+- Values saved under a name in `oldNames` are found and shown under the current name.
+- When modules define the same option with different classes, all of them count; which one Studio Pro uses isn't documented.
+- Files that can't be read give a warning; the Class and Dynamic results still show.
+- Checked on the saved documents of three apps (2026-12-16): every design property value had a definition.
+- Confirmed in Studio Pro (lead, 2026-12-17): the `app.files` glob matches one folder with `*`, its paths work in `getFile` without a manifest permission, and `appearance.designProperties` has the same structure as in the saved documents. A few results were compared with Studio Pro's Resulting class. A search took about 8 seconds.
 
 **Results (lead, 2026-11-06):** three levels, document › parent widget › element holding the class (`results/resultTree.ts`, `search/structure.ts`):
 
@@ -434,11 +446,11 @@ A pane (Extensions ▸ BGS-UtilityTools ▸ ClassSearcher) that finds every elem
 - Elements with a Class field but no name are labelled by kind and position: "Row 2", "Column 1", "Cell 3", "Item 1", "Left region".
 - A document row's chevron opens everything below it; a parent's chevron opens one level.
 
-A matching row shows its fields ("Class", "Dynamic") with the class marked. Every row keeps the element `$ID` (`RowTarget`), so removing or adding classes can build on it. Clicking a document row opens it; clicking an element row opens its document and focuses the element (`openTarget.ts`), or only opens the document when focusing fails.
+A matching row shows its fields ("Class", "Dynamic", "Design") with the class marked. Every design property that adds the class gets its own "Design" row ("Spacing / margin-top: M → spacing-outer-top-medium"); an element with several rows still counts once. Every row keeps the element `$ID` (`RowTarget`), so removing or adding classes can build on it. Clicking a document row opens it; clicking an element row opens its document and focuses the element (`openTarget.ts`), or only opens the document when focusing fails.
 
 ### Not found (the pane's "What isn't found")
 
-Classes built from parts in an expression, classes added by design properties, classes in pluggable widget properties (such as a Data grid 2 dynamic cell class), Marketplace modules and System, and classes in theme SCSS or JavaScript.
+Classes built from parts in an expression, design properties on native pages, design property options that set a CSS variable, classes in pluggable widget properties (such as a Data grid 2 dynamic cell class), Marketplace modules and System, and classes in theme SCSS or JavaScript.
 
 ### Open assumptions (UNVERIFIED, in the code)
 

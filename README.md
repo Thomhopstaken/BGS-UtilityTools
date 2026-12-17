@@ -14,7 +14,7 @@ Download **BGS-UtilityTools** from the Mendix Marketplace into your app.
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **NameChanger**   | Renames a domain model entity and everything named after it: microflows, pages, associations, parameters, variables and more. Every reference to them is updated. Opened from the menu, or by right-clicking a domain model and choosing **Rename entity…**.  |
 | **PreFixer**      | Renames or removes a document prefix (`ACT_Order_Save` → `SUB_Order_Save` or `Order_Save`) for one document type, and updates every reference. A prefix is 1–4 capital letters before the first underscore.                                                   |
-| **ClassSearcher** | Finds every element that uses a CSS class in its Class or Dynamic classes field, in pages, snippets, layouts, building blocks and page templates. Shows the results as a tree: document, parent widget, element; click a row to open it. Only reads your app. |
+| **ClassSearcher** | Finds every element that uses a CSS class, in its Class or Dynamic classes field or through a design property, in pages, snippets, layouts, building blocks and page templates. Shows the results as a tree: document, parent widget, element; click a row to open it. Only reads your app. |
 
 All tools open as a dockable pane from **Extensions ▸ BGS-UtilityTools**.
 
@@ -60,6 +60,7 @@ Finds where a CSS class is used. It never changes your app.
 - Enter one class name; a leading `.` is ignored (`.card` = `card`).
 - The match is exact and case-sensitive, like CSS: `card` doesn't match `card--big` or `Card`.
 - Searches the **Class** field, and the string literals in the **Dynamic classes** expression. A class built from parts (`'card--' + $Status`) can't be found.
+- Also finds classes added by **design properties**, read from your theme's `themesource/*/web/design-properties.json` files. Web only: design properties on native pages aren't supported, and options that set a CSS variable have no class.
 - Searches pages, snippets, layouts, building blocks and page templates in your own modules; Marketplace modules are skipped.
 - Results show as a tree: document › parent widget › element. Click a row to open it in Studio Pro.
 

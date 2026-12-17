@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { appearanceHits, findClassUsages, type SearchedDocument } from "../../ClassSearcher/search/findClassUsages";
+import { DesignProperties } from "../../ClassSearcher/theme/designProperties";
 import type { ModelElement } from "../../shared/rename/rewrite/elementWalker";
-import { element, snippet } from "../NameChanger/helpers/pageBuilders";
+import { snippet } from "../NameChanger/helpers/pageBuilders";
 import {
   appearance,
   buildingBlock,
@@ -11,17 +12,30 @@ import {
   gridRow,
   layout,
   layoutGrid,
+  optionOf,
   pageTemplate,
   styledPage,
   tabContainer,
   tabPage,
+  toggleOn,
+  withDesign,
 } from "./helpers/classBuilders";
 
 const doc: SearchedDocument = { id: "doc-1", qualifiedName: "Sales.Order_Overview", kind: "page" };
 
+const none = new DesignProperties([]);
+const theme = new DesignProperties([
+  {
+    DivContainer: [
+      { name: "Card style", type: "Toggle", class: "card" },
+      { name: "Look", type: "Dropdown", options: [{ name: "Boxed", class: "card card--boxed" }] },
+    ],
+  },
+]);
+
 // "parent > element" per match; "(document)" for the document's own Class field.
-function results(unit: object, className: string): string[] {
-  return findClassUsages(unit, doc, className).map(({ parent, element: el }) =>
+function results(unit: object, className: string, designProperties = none): string[] {
+  return findClassUsages(unit, doc, className, designProperties).map(({ parent, element: el }) =>
     el === null ? "(document)" : [parent?.label, el.label].filter((label) => label !== undefined).join(" > "),
   );
 }
@@ -29,15 +43,33 @@ function results(unit: object, className: string): string[] {
 describe("appearanceHits", () => {
   it("returns the Class and Dynamic classes fields that hold the class", () => {
     const el = { $Type: "Pages$DivContainer", appearance: appearance("card x", "if $a then 'card' else ''") } as ModelElement;
-    expect(appearanceHits(el, "card")).toEqual([
+    expect(appearanceHits(el, "card", none)).toEqual([
       { field: "class", value: "card x", ranges: [[0, 4]] },
       { field: "dynamicClasses", value: "if $a then 'card' else ''", ranges: [[12, 16]] },
     ]);
   });
 
   it("returns nothing without an appearance, or for a null Dynamic classes field", () => {
-    expect(appearanceHits({ $Type: "Pages$TabPage" } as ModelElement, "card")).toEqual([]);
-    expect(appearanceHits({ $Type: "X", appearance: appearance("x", null) } as ModelElement, "card")).toEqual([]);
+    expect(appearanceHits({ $Type: "Pages$TabPage" } as ModelElement, "card", none)).toEqual([]);
+    expect(appearanceHits({ $Type: "X", appearance: appearance("x", null) } as ModelElement, "card", none)).toEqual([]);
+  });
+
+  it("returns one hit per design property that adds the class, after the two fields", () => {
+    const el = withDesign(container("c1", "card x", [], "'card'"), toggleOn("Card style"), optionOf("Look", "Boxed")) as ModelElement;
+    const hits = appearanceHits(el, "card", theme);
+    expect(hits.map((hit) => [hit.field, hit.value])).toEqual([
+      ["class", "card x"],
+      ["dynamicClasses", "'card'"],
+      ["designProperty", "Card style: On → card"],
+      ["designProperty", "Look: Boxed → card card--boxed"],
+    ]);
+    expect(hits.map(({ value, ranges }) => ranges.map(([start, end]) => value.slice(start, end)))).toEqual([["card"], ["card"], ["card"], ["card"]]);
+  });
+
+  it("leaves out design properties that add another class, and never matches the names", () => {
+    const el = withDesign(container("c1"), toggleOn("Card style")) as ModelElement;
+    expect(appearanceHits(el, "Card", theme)).toEqual([]);
+    expect(appearanceHits(el, "On", theme)).toEqual([]);
   });
 });
 
@@ -50,7 +82,7 @@ describe("findClassUsages", () => {
   it("returns the document, the parent, the element and the hits", () => {
     const target = container("containerSummary", "card--highlight");
     const outer = container("outer", "", [target]);
-    const [match] = findClassUsages(styledPage([outer]), doc, "card--highlight");
+    const [match] = findClassUsages(styledPage([outer]), doc, "card--highlight", none);
     expect(match.document).toBe(doc);
     expect(match.parent).toEqual({ id: outer.$ID, label: "outer", type: "Container" });
     expect(match.element).toEqual({ id: target.$ID, label: "containerSummary", type: "Container" });
@@ -58,7 +90,7 @@ describe("findClassUsages", () => {
   });
 
   it("has no parent for a widget right in a placeholder", () => {
-    const [match] = findClassUsages(styledPage([container("c1", "card")]), doc, "card");
+    const [match] = findClassUsages(styledPage([container("c1", "card")]), doc, "card", none);
     expect(match.parent).toBeNull();
     expect(results(styledPage([container("c1", "card")]), "card")).toEqual(["c1"]);
   });
@@ -70,7 +102,7 @@ describe("findClassUsages", () => {
 
   it("finds a class in Dynamic classes", () => {
     const page = styledPage([container("cardOrder", "card", [], "if $currentObject/IsUrgent then 'card--highlight' else ''")]);
-    const [match] = findClassUsages(page, doc, "card--highlight");
+    const [match] = findClassUsages(page, doc, "card--highlight", none);
     expect(match.hits.map((hit) => hit.field)).toEqual(["dynamicClasses"]);
   });
 
@@ -80,7 +112,7 @@ describe("findClassUsages", () => {
   });
 
   it("finds the page's own Class field without parent or element", () => {
-    const [match] = findClassUsages(styledPage([], "page-orders"), doc, "page-orders");
+    const [match] = findClassUsages(styledPage([], "page-orders"), doc, "page-orders", none);
     expect(match).toMatchObject({ parent: null, element: null });
   });
 
@@ -107,10 +139,21 @@ describe("findClassUsages", () => {
     expect(results(page, "card")).toEqual([]);
   });
 
-  it("doesn't count design properties or style as the Class field", () => {
-    const styled = container("c1");
+  it("doesn't count style, or a design property without a definition", () => {
+    const styled = withDesign(container("c1"), toggleOn("card"));
     (styled.appearance as Record<string, unknown>).style = "card";
-    (styled.appearance as Record<string, unknown>).designProperties = [element("Forms$DesignPropertyValue", { key: "card" })];
-    expect(results(styledPage([styled]), "card")).toEqual([]);
+    expect(results(styledPage([styled]), "card", theme)).toEqual([]);
+  });
+
+  it("finds an element that has the class only from a design property", () => {
+    const page = styledPage([container("outer", "", [withDesign(container("inner"), toggleOn("Card style"))])]);
+    expect(results(page, "card", theme)).toEqual(["outer > inner"]);
+  });
+
+  it("gives one match for an element with several hits", () => {
+    const page = styledPage([withDesign(container("c1", "card", [], "'card'"), toggleOn("Card style"), optionOf("Look", "Boxed"))]);
+    const matches = findClassUsages(page, doc, "card", theme);
+    expect(matches).toHaveLength(1);
+    expect(matches[0].hits).toHaveLength(4);
   });
 });

@@ -4,18 +4,27 @@ import { getAppstoreModuleNames, type ModuleOrigin } from "../../shared/rename/m
 import type { UnitAccess } from "../../shared/rename/types";
 import { UnitInfoCache } from "../../shared/rename/UnitInfoCache";
 import { DOCUMENT_KINDS, type DocumentKind } from "../documentKinds";
+import { type AppFiles, loadDesignProperties } from "../theme/loadDesignProperties";
 import { type ClassMatch, findClassUsages } from "./findClassUsages";
 
 // What a search reads; app.model fits it, tests fake it.
 export type ClassSearchModel = {
   readonly modules: { getModules(): Promise<ReadonlyArray<Readonly<ModuleOrigin>>> };
   readonly documents: Readonly<Record<DocumentKind, UnitAccess<Primitives.UnitBase>>>;
+  readonly files: AppFiles;
 };
 
 export type ClassSearchResult = {
   readonly className: string;
   readonly matches: readonly ClassMatch[];
   readonly documentsSearched: number;
+  // The design-properties.json files; without them, classes added by design properties are missing from the matches.
+  readonly themeFiles: ThemeFiles;
+};
+
+export type ThemeFiles = {
+  readonly read: number;
+  readonly failed: readonly string[];
 };
 
 // Searches every document kind in the app's own modules; Marketplace modules and System are skipped.
@@ -24,6 +33,7 @@ export async function searchClass(model: ClassSearchModel, className: string, ba
   const started = Date.now();
   console.info(`class searcher: searching '${className}'`);
   const scope = { excludedModules: getAppstoreModuleNames(await model.modules.getModules()) };
+  const { designProperties, filesRead, failedFiles } = await loadDesignProperties(model.files);
   const unitInfos = new UnitInfoCache();
   const matches: ClassMatch[] = [];
   let documentsSearched = 0;
@@ -32,7 +42,7 @@ export async function searchClass(model: ClassSearchModel, className: string, ba
     const loaded = await loadInScope(model.documents[kind], unitType, unitInfos, scope, batchSize);
     let found = 0;
     for (const { info, unit } of loaded) {
-      const usages = findClassUsages(unit, { id: info.$ID, qualifiedName: qualifiedName(info), kind }, className);
+      const usages = findClassUsages(unit, { id: info.$ID, qualifiedName: qualifiedName(info), kind }, className, designProperties);
       found += usages.length;
       matches.push(...usages);
     }
@@ -40,7 +50,9 @@ export async function searchClass(model: ClassSearchModel, className: string, ba
     console.info(`class searcher: ${loaded.length} ${plural} searched, ${found} matches, ${Date.now() - kindStarted} ms`);
   }
   console.info(`class searcher: '${className}' found ${matches.length} times in ${documentsSearched} documents, ${Date.now() - started} ms`);
-  return { className, matches, documentsSearched };
+  const designHits = matches.flatMap((match) => match.hits).filter((hit) => hit.field === "designProperty").length;
+  console.info(`class searcher: ${designHits} hits from design properties, ${designProperties.unknownCount} values without a definition`);
+  return { className, matches, documentsSearched, themeFiles: { read: filesRead, failed: failedFiles } };
 }
 
 function qualifiedName(info: Readonly<Primitives.UnitInfo>): string {

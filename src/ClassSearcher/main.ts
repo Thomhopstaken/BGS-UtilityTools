@@ -16,6 +16,7 @@ export const component: Mx.IComponent = {
   async loaded(componentContext: Mx.ComponentContext) {
     const studioPro = Mx.getStudioProApi(componentContext);
     const model = studioPro.app.model;
+    const files = studioPro.app.files;
     const editors = studioPro.ui.editors;
 
     injectStyles(document);
@@ -29,6 +30,11 @@ export const component: Mx.IComponent = {
         layout: model.layouts as unknown as Documents,
         buildingBlock: model.buildingBlocks as unknown as Documents,
         pageTemplate: model.pageTemplates as unknown as Documents,
+      },
+      files: {
+        // The overload without metadata is deprecated.
+        getFiles: async (filter: string) => (await files.getFiles(filter, { metadata: true })).map((file) => file.path),
+        getFile: (path: string) => files.getFile(path),
       },
     };
     const pane = new ClassSearcherPane(view, {
