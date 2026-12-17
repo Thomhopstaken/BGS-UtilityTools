@@ -322,7 +322,7 @@ src/ClassSearcher/         §12
   validation.ts            class name input
   openTarget.ts            opens a result row in Studio Pro
   search/                  classTokens (Class field and expression literals), structure (parent widget and labels),
-                           findClassUsages (one document), classSearch (all documents in scope)
+                           findClassUsages (one document), platforms (web or native), classSearch (all documents in scope)
   styles/                  loadStyleFiles (reads the CSS and SCSS files), cssClasses (file → class names), styleFolders (the
                            Folder and CSS Class dropdowns)
   theme/                   loadDesignProperties (reads design-properties.json), designProperties (saved value → class)
@@ -427,7 +427,7 @@ A pane (Extensions ▸ BGS-UtilityTools ▸ ClassSearcher) that finds every elem
 - A folder is `theme`, or a direct subfolder of `themesource`, Marketplace included (read only). CSS Class is a `TreePicker`: one row per file that opens and closes, with a filter (any case, anywhere in the class); a standard select was far too long (lead, 2026-12-17). Files and folders without classes are left out. A file name that a folder has twice shows its path in the folder.
 - Choosing a class fills Class Name and turns "Whole class only" on. Typing resets CSS Class. Clear resets CSS Class, but keeps the folder and the checkbox.
 - The files are read when the pane opens and with the reload button, not on a search. A failure is a warning; typing a class still works.
-- Our own parser (`cssClasses.ts`) resolves nested SCSS and `&`. Not listed: names with `#{…}`, such as classes made in a loop, and classes that aren't written in these files, such as most `mx-icon-…` classes.
+- Our own parser (`cssClasses.ts`) resolves nested SCSS and `&`. Not listed: names with `#{…}`, such as classes made in a loop, and classes that aren't written in these files, such as most `mx-icon-…` classes and the classes for native pages (JavaScript files).
 - Compared with the compiled CSS of three local apps (2026-12-17): a sample of the missing classes were all generated or icon classes. It also lists some classes of files the app doesn't use.
 - Confirmed in Studio Pro (lead, 2026-12-17): `app.files` lists and reads these files; 207 files in 213 ms (BGS Tracks).
 
@@ -437,15 +437,15 @@ A pane (Extensions ▸ BGS-UtilityTools ▸ ClassSearcher) that finds every elem
 - **Case-sensitive**, like CSS: `card` doesn't find `Card`. One class per search; a leading `.` is dropped.
 - **Class field** (`appearance.class`): split on whitespace.
 - **Dynamic classes** (`appearance.dynamicClasses`, an expression): only the classes inside its `'…'` string literals. Of a class built from parts (`'card--' + $Status`), only the quoted part is found (`card--`, not `card--active`).
-- **Design properties** (`appearance.designProperties`, lead, 2026-12-16): the API has no "Resulting class" field, so the classes are computed (below). Web only.
+- **Design properties** (`appearance.designProperties`, lead, 2026-12-16): the API has no "Resulting class" field, so the classes are computed (below), for web and native pages.
 - **Scope:** pages, snippets, layouts, building blocks and page templates in the app's own modules (`documentKinds.ts`). Marketplace modules and System are skipped.
 - Every search loads the documents fresh (`loadInScope`, batches of 100), so edits since the last search are seen.
 
-**Design properties** (`theme/`): the model saves only the property and the chosen option; the class is in `themesource/<module>/web/design-properties.json`. Every search reads those files of all modules, Marketplace included, through `app.files`.
+**Design properties** (`theme/`): the model saves only the property and the chosen option; the class is in `themesource/<module>/web/design-properties.json`, or `native` for native documents. Every search reads those files of all modules, Marketplace included, through `app.files`.
 
 - Toggle → its `class`; dropdown, color picker and button group → the option's `class`; multi-select → one value per selected option; Spacing → one value per side (`margin-top`).
-- An element uses the definitions of its own type (or pluggable widget id), then `Button` for buttons, then `Widget`. Documents use `FormBase`; layout grid rows and columns, table rows and cells and container regions only their own type.
-- **Native pages get the web class** (open, found in the code 2026-12-17): the search doesn't know whether a page is native. In BGS Tracks 30 options have the same type and name in `native` and `web`, so `Background color: Brand Primary` gives `background-primary` instead of `backgroundBrandPrimary`.
+- An element uses the definitions of its own type (or pluggable widget id), then `Button` for buttons, then `Widget`. Documents use `FormBase` (web) and `Document` (native); layout grid rows and columns, table rows and cells and container regions only their own type.
+- **Web or native** (`search/platforms.ts`, lead, 2026-12-17; was web only): the same option can have another class (`Background color: Brand Primary` gives `background-primary` or `backgroundBrandPrimary`). A snippet and a building block have their own field, a layout is native by its content type, and a page or page template follows its layout. Layouts of all modules are read for this, Marketplace included, each once per open pane.
 - Definitions in the app's `theme` folder aren't read (lead, 2026-12-17).
 - Values saved under a name in `oldNames` are found and shown under the current name.
 - When modules define the same option with different classes, all of them count; the Mendix docs rank modules by compile order (Marketplace modules, UI resources modules, own modules), which isn't applied.
@@ -465,10 +465,11 @@ A matching row shows its fields ("Class", "Dynamic", "Design") with the searched
 
 ### Not found (the pane's "What isn't found")
 
-The full name of a class built from parts in an expression, the native classes of design properties, design property options that set a CSS variable, design properties defined in the app's `theme` folder, classes in pluggable widget properties (such as a Data grid 2 dynamic cell class), elements in Marketplace modules and System, and where CSS, SCSS or JavaScript uses a class.
+The full name of a class built from parts in an expression, design property options that set a CSS variable, design properties defined in the app's `theme` folder, classes in pluggable widget properties (such as a Data grid 2 dynamic cell class), elements in Marketplace modules and System, and where CSS, SCSS or JavaScript uses a class.
 
 ### Open assumptions (UNVERIFIED, in the code)
 
+- Native pages, snippets and building blocks are recognised, and their design properties are saved like on web pages. The local apps have native layouts, but no native pages.
 - A third `uiEntrypoint` (`classsearcherpane`) loads its own bundle.
 - `getUnitsInfo`/`loadAll` work on `layouts`, `buildingBlocks` and `pageTemplates`, with unit types `Pages$Layout`, `Pages$BuildingBlock` and `Pages$PageTemplate` (first use in this project).
 - Page element proxies, including a pluggable widget's `object.properties`, enumerate with `Object.keys` (the walker).

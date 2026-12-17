@@ -46,7 +46,8 @@ export function definitionTypes(element: ModelElement): string[] {
     return typeof widgetId === "string" && widgetId !== "" ? [widgetId, "Widget"] : ["Widget"];
   }
   if (FORMS.has(type)) {
-    return [type, "FormBase"];
+    // Atlas has the design properties of all documents under "FormBase" for web and "Document" for native.
+    return [type, "FormBase", "Document"];
   }
   if (NO_WIDGETS.has(type)) {
     return [type];
@@ -63,7 +64,7 @@ export function parseDesignPropertyFile(content: string): DesignPropertyFile {
   return parsed;
 }
 
-// The design properties of all modules together.
+// The design properties of all modules together, for one platform.
 export class DesignProperties {
   private readonly types = new Map<string, TypeDefinitions>();
   // Values without a definition, "DivContainer Card style"; each is logged once.

@@ -67,6 +67,16 @@ export function layout(name: string, widgets: Props[], cls = ""): Props {
   });
 }
 
+export function nativeLayout(name: string, widgets: Props[]): Props {
+  return { ...layout(name, []), content: element("Pages$NativeLayoutContent", { widgets, sidebarWidgets: [], rightHeaderPlaceholder: null }) };
+}
+
+// Puts a page or page template on another layout; returns it.
+export function onLayout(qualifiedName: string, target: Props): Props {
+  (target.layoutCall as Props).layout = qualifiedName;
+  return target;
+}
+
 export function buildingBlock(name: string, widgets: Props[]): Props {
   return element("Pages$BuildingBlock", { name, widgets });
 }

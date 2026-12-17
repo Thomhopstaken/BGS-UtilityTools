@@ -6,6 +6,7 @@ import type { UnitAccess } from "../shared/rename/types";
 import { ClassSearcherPane } from "./ClassSearcherPane";
 import { openTarget } from "./openTarget";
 import { searchClass } from "./search/classSearch";
+import { NativeLayouts } from "./search/platforms";
 import { loadStyleFolders } from "./styles/loadStyleFiles";
 import markup from "./ui/pane.html";
 import { PaneView } from "./ui/PaneView";
@@ -37,6 +38,7 @@ export const component: Mx.IComponent = {
         getFiles: async (filter: string) => (await files.getFiles(filter, { metadata: true })).map((file) => file.path),
         getFile: (path: string) => files.getFile(path),
       },
+      nativeLayouts: new NativeLayouts(),
     };
     const pane = new ClassSearcherPane(view, {
       search: (term) => searchClass(searchModel, term),

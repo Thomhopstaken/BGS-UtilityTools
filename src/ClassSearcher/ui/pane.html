@@ -66,6 +66,7 @@
           <ul class="bgs-list">
             <li>Classes that SCSS generates: <span class="bgs-code">.col-#{$i}</span> isn't listed, so type <span class="bgs-code">col-6</span></li>
             <li>Classes that aren't written in these files, such as most <span class="bgs-code">mx-icon-…</span> classes</li>
+            <li>Classes for native pages, because those are in JavaScript files</li>
           </ul>
           <p>A listed class isn't always in your app's CSS: files that your styling doesn't import are listed too.</p>
         </div>
@@ -76,7 +77,7 @@
           <ul class="bgs-list">
             <li>Every Class field: of widgets, layout grid rows and columns, table rows and cells, scroll container regions, list items, and of the page or layout itself.</li>
             <li>Dynamic classes: the class names inside quoted text, e.g. <span class="bgs-code">if $currentObject/IsUrgent then 'card--highlight' else ''</span></li>
-            <li>Design properties: the classes their chosen options add, read from <span class="bgs-code">themesource/&lt;module&gt;/web/design-properties.json</span> of every module, Marketplace included. Each one shows as a Design row, e.g. <span class="bgs-code">Spacing / margin-top: M → spacing-outer-top-medium</span></li>
+            <li>Design properties: the classes their chosen options add, read from <span class="bgs-code">themesource/&lt;module&gt;/web/design-properties.json</span> of every module, Marketplace included. Native pages use the files in <span class="bgs-code">native</span> instead of <span class="bgs-code">web</span>. Each one shows as a Design row, e.g. <span class="bgs-code">Spacing / margin-top: M → spacing-outer-top-medium</span></li>
             <li>Pages, snippets, layouts, building blocks and page templates in your own modules.</li>
           </ul>
           <p>A class is found when your text is anywhere in it: <span class="bgs-code">card</span> also finds <span class="bgs-code">card--highlight</span> and <span class="bgs-code">discard</span>. Turn on Whole class only to find just <span class="bgs-code">card</span>.</p>
@@ -89,7 +90,6 @@
           <ul class="bgs-list">
             <li>The full name of a class built from parts in an expression: for <span class="bgs-code">'card--' + $Status</span>, search for <span class="bgs-code">card--</span>, not <span class="bgs-code">card--active</span></li>
             <li>Design property options that set a CSS variable instead of a class</li>
-            <li>The native classes of design properties. On a native page, a Design row can show the class for web instead.</li>
             <li>Design properties defined in your app's <span class="bgs-code">theme</span> folder</li>
             <li>Classes set in pluggable widget properties, such as a dynamic cell class in Data grid 2</li>
             <li>Elements in Marketplace modules and System. The classes in their CSS and SCSS files are listed, because your own pages can use them.</li>

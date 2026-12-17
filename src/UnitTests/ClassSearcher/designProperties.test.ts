@@ -155,8 +155,8 @@ describe("definitionTypes", () => {
     expect(types({ $Type: "CustomWidgets$CustomWidget", type: null })).toEqual(["Widget"]);
   });
 
-  it("gives documents FormBase, and grid rows only their own type", () => {
-    expect(types(styledPage([]))).toEqual(["Page", "FormBase"]);
+  it("gives documents FormBase and Document, and grid rows only their own type", () => {
+    expect(types(styledPage([]))).toEqual(["Page", "FormBase", "Document"]);
     expect(types(gridRow([]))).toEqual(["LayoutGridRow"]);
   });
 });

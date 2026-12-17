@@ -7,12 +7,15 @@ import { DOCUMENT_KINDS, type DocumentKind } from "../documentKinds";
 import { type AppFiles, loadDesignProperties } from "../theme/loadDesignProperties";
 import type { SearchTerm } from "./classTokens";
 import { type ClassMatch, findClassUsages } from "./findClassUsages";
+import { type NativeLayouts, platformOf } from "./platforms";
 
 // What a search reads; app.model fits it, tests fake it.
 export type ClassSearchModel = {
   readonly modules: { getModules(): Promise<ReadonlyArray<Readonly<ModuleOrigin>>> };
   readonly documents: Readonly<Record<DocumentKind, UnitAccess<Primitives.UnitBase>>>;
   readonly files: AppFiles;
+  // Kept between searches.
+  readonly nativeLayouts: NativeLayouts;
 };
 
 export type ClassSearchResult = {
@@ -36,23 +39,28 @@ export async function searchClass(model: ClassSearchModel, term: SearchTerm, bat
   const scope = { excludedModules: getAppstoreModuleNames(await model.modules.getModules()) };
   const { designProperties, filesRead, failedFiles } = await loadDesignProperties(model.files);
   const unitInfos = new UnitInfoCache();
+  const nativeLayouts = await model.nativeLayouts.find(model.documents.layout, unitInfos);
   const matches: ClassMatch[] = [];
   let documentsSearched = 0;
   for (const { kind, unitType, plural } of DOCUMENT_KINDS) {
     const kindStarted = Date.now();
     const loaded = await loadInScope(model.documents[kind], unitType, unitInfos, scope, batchSize);
     let found = 0;
+    let native = 0;
     for (const { info, unit } of loaded) {
-      const usages = findClassUsages(unit, { id: info.$ID, qualifiedName: qualifiedName(info), kind }, term, designProperties);
+      const platform = platformOf(unit, nativeLayouts);
+      native += platform === "native" ? 1 : 0;
+      const usages = findClassUsages(unit, { id: info.$ID, qualifiedName: qualifiedName(info), kind }, term, designProperties[platform]);
       found += usages.length;
       matches.push(...usages);
     }
     documentsSearched += loaded.length;
-    console.info(`class searcher: ${loaded.length} ${plural} searched, ${found} matches, ${Date.now() - kindStarted} ms`);
+    console.info(`class searcher: ${loaded.length} ${plural} searched (${native} native), ${found} matches, ${Date.now() - kindStarted} ms`);
   }
   console.info(`class searcher: '${className}' found ${matches.length} times in ${documentsSearched} documents, ${Date.now() - started} ms`);
   const designHits = matches.flatMap((match) => match.hits).filter((hit) => hit.field === "designProperty").length;
-  console.info(`class searcher: ${designHits} hits from design properties, ${designProperties.unknownCount} values without a definition`);
+  const unknownCount = designProperties.web.unknownCount + designProperties.native.unknownCount;
+  console.info(`class searcher: ${designHits} hits from design properties, ${unknownCount} values without a definition`);
   return { matches, documentsSearched, themeFiles: { read: filesRead, failed: failedFiles } };
 }
 

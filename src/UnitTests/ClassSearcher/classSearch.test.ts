@@ -2,9 +2,10 @@ import type { Primitives } from "@mendix/extensions-api";
 import { describe, expect, it } from "vitest";
 import type { DocumentKind } from "../../ClassSearcher/documentKinds";
 import { type ClassSearchModel, searchClass } from "../../ClassSearcher/search/classSearch";
+import { NativeLayouts } from "../../ClassSearcher/search/platforms";
 import { snippet } from "../NameChanger/helpers/pageBuilders";
 import { fakeUnitAccess, fakeUnitInfo } from "../shared/helpers/fakes";
-import { buildingBlock, container, layout, pageTemplate, part, styledPage, toggleOn, whole, withDesign } from "./helpers/classBuilders";
+import { buildingBlock, container, layout, nativeLayout, onLayout, pageTemplate, part, styledPage, toggleOn, whole, withDesign } from "./helpers/classBuilders";
 
 type Unit = Primitives.UnitBase;
 
@@ -31,9 +32,10 @@ function model(documents: Partial<Record<DocumentKind, { units: Unit[]; infos: R
     },
     documents: fakes,
     files: {
-      getFiles: async () => Object.keys(themeFiles),
+      getFiles: async (filter) => Object.keys(themeFiles).filter((path) => path.includes("/native/") === filter.includes("/native/")),
       getFile: async (path) => themeFiles[path],
     },
+    nativeLayouts: new NativeLayouts(),
   };
   return { searchModel, fakes };
 }
@@ -103,6 +105,28 @@ describe("searchClass", () => {
     const result = await searchClass(searchModel, whole("card"));
     expect(result.matches.map((match) => match.hits[0].value)).toEqual(["Card style: On → card"]);
     expect(result.themeFiles).toEqual({ read: 1, failed: ["themesource/b/web/design-properties.json"] });
+  });
+
+  it("uses the native design properties in native documents, and the web ones elsewhere", async () => {
+    const styled = (name: string) => [withDesign(container(name), toggleOn("Card style"))];
+    const definition = (cls: string) => `{"DivContainer":[{"name":"Card style","type":"Toggle","class":"${cls}"}]}`;
+    const { searchModel, fakes } = model(
+      {
+        page: {
+          units: [withId("p1", styledPage(styled("c1"))), withId("p2", onLayout("Atlas_Core.Phone", styledPage(styled("c2"))))],
+          infos: [fakeUnitInfo("p1", "Pages$Page", "Sales", "Web"), fakeUnitInfo("p2", "Pages$Page", "Sales", "Native")],
+        },
+        snippet: { units: [withId("s1", Object.assign(snippet({ widgets: styled("c3") }), { type: "Native" }))], infos: [fakeUnitInfo("s1", "Pages$Snippet", "Sales", "SNIP_Native")] },
+        // Only read to know that it's native: results in Marketplace layouts are still skipped.
+        layout: { units: [withId("l1", nativeLayout("Phone", styled("c4")))], infos: [fakeUnitInfo("l1", "Pages$Layout", "Atlas_Core", "Phone")] },
+      },
+      { "themesource/a/web/design-properties.json": definition("card-web"), "themesource/a/native/design-properties.json": definition("cardNative") },
+    );
+    const found = async (className: string) => (await searchClass(searchModel, whole(className))).matches.map((match) => match.document.qualifiedName);
+    expect(await found("card-web")).toEqual(["Sales.Web"]);
+    expect(await found("cardNative")).toEqual(["Sales.Native", "Sales.SNIP_Native"]);
+    expect(fakes.layout.loadCalls).toHaveLength(1);
+    expect(fakes.layout.saved).toEqual([]);
   });
 
   it("finds longer classes unless only the whole class is searched", async () => {
