@@ -1,13 +1,25 @@
 import type { TextRange } from "../../shared/design/tree";
 
-// Where className is one of the classes of a space-separated class list, such as the Class field.
-// Exact and case-sensitive, like CSS: "card" doesn't match "card--big" or "Card". offset shifts the ranges.
-export function classRanges(classList: string, className: string, offset = 0): TextRange[] {
+// What to look for; className is never empty (validation.ts).
+export type SearchTerm = {
+  readonly className: string;
+  // false: also find className as part of a longer class (lead, 2026-12-17).
+  readonly wholeClass: boolean;
+};
+
+// Where the term is in a space-separated class list, such as the Class field. Case-sensitive, like CSS: "card" doesn't
+// match "Card". It matches inside "card--big" and "discard" unless wholeClass is on. offset shifts the ranges.
+export function classRanges(classList: string, { className, wholeClass }: SearchTerm, offset = 0): TextRange[] {
   const ranges: TextRange[] = [];
   const pattern = /\S+/g;
   for (let match = pattern.exec(classList); match !== null; match = pattern.exec(classList)) {
-    if (match[0] === className) {
-      ranges.push([offset + match.index, offset + match.index + className.length]);
+    const name = match[0];
+    if (wholeClass && name !== className) {
+      continue;
+    }
+    for (let at = name.indexOf(className); at !== -1; at = name.indexOf(className, at + className.length)) {
+      const start = offset + match.index + at;
+      ranges.push([start, start + className.length]);
     }
   }
   return ranges;
@@ -42,8 +54,8 @@ export function stringLiterals(expression: string): TextRange[] {
   return literals;
 }
 
-// Where className is a whole class inside the expression's string literals (the Dynamic classes field).
-// A class built from parts ('card--' + $Status) can't be found.
-export function expressionRanges(expression: string, className: string): TextRange[] {
-  return stringLiterals(expression).flatMap(([start, end]) => classRanges(expression.slice(start, end), className, start));
+// Where the term is inside the expression's string literals (the Dynamic classes field).
+// Of a class built from parts ('card--' + $Status), only the parts between quotes can be found.
+export function expressionRanges(expression: string, term: SearchTerm): TextRange[] {
+  return stringLiterals(expression).flatMap(([start, end]) => classRanges(expression.slice(start, end), term, start));
 }

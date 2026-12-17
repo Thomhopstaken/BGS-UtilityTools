@@ -4,6 +4,7 @@ import type { TreeNode } from "../shared/design/tree";
 import { searchedKindsText } from "./documentKinds";
 import { buildResultTree, countResults } from "./results/resultTree";
 import type { ClassSearchResult, ThemeFiles } from "./search/classSearch";
+import type { SearchTerm } from "./search/classTokens";
 import { normalizeClassQuery } from "./validation";
 
 // What the results frame shows after a search with matches.
@@ -18,6 +19,8 @@ export type SearchResults = {
 // What the pane controller needs from the DOM; PaneView implements it, tests fake it.
 export interface ClassSearcherViewPort {
   readQuery(): string;
+  // The "Whole class only" checkbox.
+  readWholeClass(): boolean;
   // Empties the class name field.
   clearQuery(): void;
   showFieldError(message: string): void;
@@ -30,7 +33,7 @@ export interface ClassSearcherViewPort {
 }
 
 export type ClassSearcherDeps = {
-  search(className: string): Promise<ClassSearchResult>;
+  search(term: SearchTerm): Promise<ClassSearchResult>;
   // Opens the document in Studio Pro; with an elementId it also selects that element.
   open(target: RowTarget): Promise<void>;
   // Clock for the results' timing; new Date() when absent.
@@ -64,7 +67,7 @@ export class ClassSearcherPane {
     }
     this.setBusy(true);
     try {
-      await this.search(query.className);
+      await this.search({ className: query.className, wholeClass: this.view.readWholeClass() });
     } finally {
       this.setBusy(false);
     }
@@ -81,7 +84,7 @@ export class ClassSearcherPane {
     }
   }
 
-  // Clear button: empties the class name, the outcome and the results.
+  // Clear button: empties the class name, the outcome and the results; the checkbox stays as it is.
   clear(): void {
     console.debug("class searcher: search cleared");
     this.view.clearQuery();
@@ -90,16 +93,16 @@ export class ClassSearcherPane {
     this.view.showResults(null);
   }
 
-  private async search(className: string): Promise<void> {
+  private async search(term: SearchTerm): Promise<void> {
     this.view.showResults(null);
-    this.view.showOutcome({ tone: "info", text: `Searching for ${className} in ${searchedKindsText()}…` });
+    this.view.showOutcome({ tone: "info", text: `Searching for ${term.className} in ${searchedKindsText()}…` });
     const started = this.now();
     try {
-      const result = await this.deps.search(className);
+      const result = await this.deps.search(term);
       const nodes = buildResultTree(result.matches);
       const elements = countResults(nodes);
       this.view.clearOutcome();
-      this.view.showOutcome(outcomeOf(className, elements, nodes.length, result.documentsSearched));
+      this.view.showOutcome(outcomeOf(term, elements, nodes.length, result.documentsSearched));
       const themeWarning = themeWarningOf(result.themeFiles);
       if (themeWarning !== null) {
         this.view.showOutcome(themeWarning);
@@ -129,13 +132,13 @@ export function countOf(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-export function outcomeOf(className: string, elements: number, documents: number, searched: number): Status {
+export function outcomeOf({ className, wholeClass }: SearchTerm, elements: number, documents: number, searched: number): Status {
   if (elements === 0) {
-    return { tone: "warning", text: `No element uses ${className} in ${countOf(searched, "document", "documents")}.` };
+    return { tone: "warning", text: `No element uses ${wholeClass ? className : `a class containing ${className}`} in ${countOf(searched, "document", "documents")}.` };
   }
   return {
     tone: "success",
-    text: `Found ${countOf(elements, "element", "elements")} using ${className} in ${countOf(documents, "document", "documents")}.`,
+    text: `Found ${countOf(elements, "element", "elements")} using ${wholeClass ? className : `a class containing ${className}`} in ${countOf(documents, "document", "documents")}.`,
   };
 }
 

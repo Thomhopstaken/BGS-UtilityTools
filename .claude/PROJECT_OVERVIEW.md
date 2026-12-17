@@ -417,13 +417,14 @@ Navigation, App Settings (after startup, before shutdown, health check, workflow
 
 ## 12. The ClassSearcher
 
-A pane (Extensions ▸ BGS-UtilityTools ▸ ClassSearcher) that finds every element using one CSS class and shows the results as a tree. It only reads the app: no confirmation, no progress dialog; the pane is busy while a search runs.
+A pane (Extensions ▸ BGS-UtilityTools ▸ ClassSearcher) that finds every element using a CSS class, by its name or a part of it, and shows the results as a tree. It only reads the app: no confirmation, no progress dialog; the pane is busy while a search runs.
 
 **Search rules (lead, 2026-11-06):**
 
-- **Exact and case-sensitive**, like CSS: `card` doesn't find `card--highlight` or `Card`. One class per search; a leading `.` is dropped.
+- **Partial match** (lead, 2026-12-17; was exact only): the text is found anywhere in a class, so `card` also finds `card--highlight` and `discard`. The "Whole class only" checkbox, off by default, finds just `card` (`SearchTerm.wholeClass`, `search/classTokens.ts`).
+- **Case-sensitive**, like CSS: `card` doesn't find `Card`. One class per search; a leading `.` is dropped.
 - **Class field** (`appearance.class`): split on whitespace.
-- **Dynamic classes** (`appearance.dynamicClasses`, an expression): only the classes inside its `'…'` string literals. A class built from parts (`'card--' + $Status`) can't be found.
+- **Dynamic classes** (`appearance.dynamicClasses`, an expression): only the classes inside its `'…'` string literals. Of a class built from parts (`'card--' + $Status`), only the quoted part is found (`card--`, not `card--active`).
 - **Design properties** (`appearance.designProperties`, lead, 2026-12-16): the API has no "Resulting class" field, so the classes are computed (below). Web only.
 - **Scope:** pages, snippets, layouts, building blocks and page templates in the app's own modules (`documentKinds.ts`). Marketplace modules and System are skipped.
 - Every search loads the documents fresh (`loadInScope`, batches of 100), so edits since the last search are seen.
@@ -433,7 +434,7 @@ A pane (Extensions ▸ BGS-UtilityTools ▸ ClassSearcher) that finds every elem
 - Toggle → its `class`; dropdown, color picker and button group → the option's `class`; multi-select → one value per selected option; Spacing → one value per side (`margin-top`).
 - An element uses the definitions of its own type (or pluggable widget id), then `Button` for buttons, then `Widget`. Documents use `FormBase`; layout grid rows and columns, table rows and cells and container regions only their own type.
 - Values saved under a name in `oldNames` are found and shown under the current name.
-- When modules define the same option with different classes, all of them count; which one Studio Pro uses isn't documented.
+- When modules define the same option with different classes, all of them count; the Mendix docs rank modules by compile order (Marketplace modules, UI resources modules, own modules), which isn't applied.
 - Files that can't be read give a warning; the Class and Dynamic results still show.
 - Checked on the saved documents of three apps (2026-12-16): every design property value had a definition.
 - Confirmed in Studio Pro (lead, 2026-12-17): the `app.files` glob matches one folder with `*`, its paths work in `getFile` without a manifest permission, and `appearance.designProperties` has the same structure as in the saved documents. A few results were compared with Studio Pro's Resulting class. A search took about 8 seconds.
@@ -446,11 +447,11 @@ A pane (Extensions ▸ BGS-UtilityTools ▸ ClassSearcher) that finds every elem
 - Elements with a Class field but no name are labelled by kind and position: "Row 2", "Column 1", "Cell 3", "Item 1", "Left region".
 - A document row's chevron opens everything below it; a parent's chevron opens one level.
 
-A matching row shows its fields ("Class", "Dynamic", "Design") with the class marked. Every design property that adds the class gets its own "Design" row ("Spacing / margin-top: M → spacing-outer-top-medium"); an element with several rows still counts once. Every row keeps the element `$ID` (`RowTarget`), so removing or adding classes can build on it. Clicking a document row opens it; clicking an element row opens its document and focuses the element (`openTarget.ts`), or only opens the document when focusing fails.
+A matching row shows its fields ("Class", "Dynamic", "Design") with the searched text marked, also inside a longer class. Every design property that adds the class gets its own "Design" row ("Spacing / margin-top: M → spacing-outer-top-medium"); an element with several rows still counts once. Every row keeps the element `$ID` (`RowTarget`), so removing or adding classes can build on it. Clicking a document row opens it; clicking an element row opens its document and focuses the element (`openTarget.ts`), or only opens the document when focusing fails.
 
 ### Not found (the pane's "What isn't found")
 
-Classes built from parts in an expression, design properties on native pages, design property options that set a CSS variable, classes in pluggable widget properties (such as a Data grid 2 dynamic cell class), Marketplace modules and System, and classes in theme SCSS or JavaScript.
+The full name of a class built from parts in an expression, design properties on native pages, design property options that set a CSS variable, classes in pluggable widget properties (such as a Data grid 2 dynamic cell class), Marketplace modules and System, and classes in theme SCSS or JavaScript.
 
 ### Open assumptions (UNVERIFIED, in the code)
 

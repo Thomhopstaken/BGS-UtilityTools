@@ -9,9 +9,13 @@
       <form id="classForm" novalidate>
         <div class="bgs-field">
           <label class="bgs-label" for="classInput">Class Name</label>
-          <input class="bgs-input" id="classInput" type="text" placeholder="e.g. card--highlight" autocomplete="off" spellcheck="false" aria-describedby="classHelp" />
-          <span class="bgs-help" id="classHelp">One class name, exact and case-sensitive. A leading dot is ignored.</span>
+          <input class="bgs-input" id="classInput" type="text" placeholder="e.g. card" autocomplete="off" spellcheck="false" aria-describedby="classHelp" />
+          <span class="bgs-help" id="classHelp">One class name or a part of it, case-sensitive. A leading dot is ignored.</span>
           <span class="bgs-field__error" id="classError" hidden></span>
+        </div>
+        <div class="bgs-field">
+          <label class="bgs-check"><input type="checkbox" id="wholeClassBox" aria-describedby="wholeClassHelp" /><span>Whole class only</span></label>
+          <span class="bgs-help" id="wholeClassHelp"><span class="bgs-code">card</span> then doesn't find <span class="bgs-code">card--highlight</span>.</span>
         </div>
         <button type="submit" class="bgs-btn bgs-btn--primary bgs-btn--block" id="searchButton">Search</button>
       </form>
@@ -45,14 +49,15 @@
             <li>Design properties: the classes their chosen options add, read from your theme's <span class="bgs-code">design-properties.json</span> files. Each one shows as a Design row, e.g. <span class="bgs-code">Spacing / margin-top: M → spacing-outer-top-medium</span></li>
             <li>Pages, snippets, layouts, building blocks and page templates in your own modules.</li>
           </ul>
-          <p>Matching is exact and case-sensitive, like CSS: <span class="bgs-code">card</span> doesn't find <span class="bgs-code">card--highlight</span> or <span class="bgs-code">Card</span>.</p>
+          <p>A class is found when your text is anywhere in it: <span class="bgs-code">card</span> also finds <span class="bgs-code">card--highlight</span> and <span class="bgs-code">discard</span>. Turn on Whole class only to find just <span class="bgs-code">card</span>.</p>
+          <p>Upper and lower case matter, like in CSS: <span class="bgs-code">card</span> doesn't find <span class="bgs-code">Card</span>.</p>
         </div>
       </details>
       <details class="bgs-groupbox">
         <summary>What isn't found</summary>
         <div class="bgs-groupbox__body">
           <ul class="bgs-list">
-            <li>Class names built from parts in an expression, e.g. <span class="bgs-code">'card--' + $Status</span></li>
+            <li>The full name of a class built from parts in an expression: for <span class="bgs-code">'card--' + $Status</span>, search for <span class="bgs-code">card--</span>, not <span class="bgs-code">card--active</span></li>
             <li>Design properties on native pages, and options that set a CSS variable instead of a class</li>
             <li>Classes set in pluggable widget properties, such as a dynamic cell class in Data grid 2</li>
             <li>Marketplace modules and System</li>

@@ -38,7 +38,7 @@ export const component: Mx.IComponent = {
       },
     };
     const pane = new ClassSearcherPane(view, {
-      search: (className) => searchClass(searchModel, className),
+      search: (term) => searchClass(searchModel, term),
       open: (target) =>
         openTarget(
           {

@@ -251,7 +251,7 @@ function formerKey(oldName: string): string {
   return at === -1 ? toggleKey(oldName) : optionKey(oldName.slice(0, at), oldName.slice(at + 2));
 }
 
-// Modules can define the same value; which one Studio Pro uses isn't documented, so every class is kept.
+// Modules can define the same value. The docs rank modules by compile order; that isn't applied, so every class is kept.
 function add(definitions: Definitions, key: string, added: DesignClass): void {
   const known = definitions.get(key);
   if (known === undefined) {

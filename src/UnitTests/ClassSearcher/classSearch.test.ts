@@ -4,7 +4,7 @@ import type { DocumentKind } from "../../ClassSearcher/documentKinds";
 import { type ClassSearchModel, searchClass } from "../../ClassSearcher/search/classSearch";
 import { snippet } from "../NameChanger/helpers/pageBuilders";
 import { fakeUnitAccess, fakeUnitInfo } from "../shared/helpers/fakes";
-import { buildingBlock, container, layout, pageTemplate, styledPage, toggleOn, withDesign } from "./helpers/classBuilders";
+import { buildingBlock, container, layout, pageTemplate, part, styledPage, toggleOn, whole, withDesign } from "./helpers/classBuilders";
 
 type Unit = Primitives.UnitBase;
 
@@ -47,8 +47,7 @@ describe("searchClass", () => {
       buildingBlock: { units: [withId("b1", buildingBlock("BB", [container("c4", "card")]))], infos: [fakeUnitInfo("b1", "Pages$BuildingBlock", "Sales", "BB")] },
       pageTemplate: { units: [withId("t1", pageTemplate("PT", [container("c5", "card")]))], infos: [fakeUnitInfo("t1", "Pages$PageTemplate", "Sales", "PT")] },
     });
-    const result = await searchClass(searchModel, "card");
-    expect(result.className).toBe("card");
+    const result = await searchClass(searchModel, whole("card"));
     expect(result.documentsSearched).toBe(5);
     expect(result.matches.map((match) => [match.document.qualifiedName, match.document.kind, match.document.id])).toEqual([
       ["Sales.Order_Overview", "page", "p1"],
@@ -70,7 +69,7 @@ describe("searchClass", () => {
         ],
       },
     });
-    const result = await searchClass(searchModel, "card");
+    const result = await searchClass(searchModel, whole("card"));
     expect(result.matches.map((match) => match.document.qualifiedName)).toEqual(["Sales.Own"]);
     expect(result.documentsSearched).toBe(1);
     expect(fakes.page.saved).toEqual([]);
@@ -81,7 +80,7 @@ describe("searchClass", () => {
     const { searchModel, fakes } = model({
       page: { units: pages.map((id) => withId(id, styledPage([]))), infos: pages.map((id) => fakeUnitInfo(id, "Pages$Page", "Sales", id)) },
     });
-    const result = await searchClass(searchModel, "card", 2);
+    const result = await searchClass(searchModel, whole("card"), 2);
     expect(fakes.page.loadCalls).toEqual([{ maxUnitsToLoad: 2 }, { maxUnitsToLoad: 1 }]);
     expect(fakes.page.getUnitsInfoCalls).toBe(1);
     expect(result).toMatchObject({ matches: [], documentsSearched: 3 });
@@ -91,7 +90,7 @@ describe("searchClass", () => {
     const { searchModel } = model({
       page: { units: [withId("p1", styledPage([container("c1", "card")]))], infos: [{ $ID: "p1", $Type: "Pages$Page", moduleName: "Sales" } as Primitives.UnitInfo] },
     });
-    const result = await searchClass(searchModel, "card");
+    const result = await searchClass(searchModel, whole("card"));
     expect(result.matches[0].document.qualifiedName).toBe("Sales.p1");
   });
 
@@ -101,16 +100,23 @@ describe("searchClass", () => {
       { page: { units: [withId("p1", page)], infos: [fakeUnitInfo("p1", "Pages$Page", "Sales", "Own")] } },
       { "themesource/a/web/design-properties.json": '{"DivContainer":[{"name":"Card style","type":"Toggle","class":"card"}]}', "themesource/b/web/design-properties.json": "{" },
     );
-    const result = await searchClass(searchModel, "card");
+    const result = await searchClass(searchModel, whole("card"));
     expect(result.matches.map((match) => match.hits[0].value)).toEqual(["Card style: On → card"]);
     expect(result.themeFiles).toEqual({ read: 1, failed: ["themesource/b/web/design-properties.json"] });
+  });
+
+  it("finds longer classes unless only the whole class is searched", async () => {
+    const page = styledPage([container("c1", "card"), container("c2", "card--big")]);
+    const { searchModel } = model({ page: { units: [withId("p1", page)], infos: [fakeUnitInfo("p1", "Pages$Page", "Sales", "Own")] } });
+    expect((await searchClass(searchModel, part("card"))).matches.map((match) => match.element?.label)).toEqual(["c1", "c2"]);
+    expect((await searchClass(searchModel, whole("card"))).matches.map((match) => match.element?.label)).toEqual(["c1"]);
   });
 
   it("still finds the Class field without theme files", async () => {
     const { searchModel } = model({
       page: { units: [withId("p1", styledPage([container("c1", "card")]))], infos: [fakeUnitInfo("p1", "Pages$Page", "Sales", "Own")] },
     });
-    const result = await searchClass(searchModel, "card");
+    const result = await searchClass(searchModel, whole("card"));
     expect(result.matches).toHaveLength(1);
     expect(result.themeFiles).toEqual({ read: 0, failed: [] });
   });
@@ -120,6 +126,6 @@ describe("searchClass", () => {
       page: { units: [withId("p1", styledPage([]))], infos: [fakeUnitInfo("p1", "Pages$Page", "Sales", "Own")] },
     });
     fakes.page.loadError = new Error("offline");
-    await expect(searchClass(searchModel, "card")).rejects.toThrow("offline");
+    await expect(searchClass(searchModel, whole("card"))).rejects.toThrow("offline");
   });
 });

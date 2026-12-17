@@ -1,3 +1,4 @@
+import type { SearchTerm } from "../../../ClassSearcher/search/classTokens";
 import { element, page, widget } from "../../NameChanger/helpers/pageBuilders";
 
 // Test-only builders for elements with a Class field, on top of the NameChanger page builders.
@@ -108,3 +109,9 @@ export function dataGrid2(name: string, columns: Props[][]): Props {
     object: element("CustomWidgets$WidgetObject", { type: null, properties: [property(columnsType, value({ objects: items }))] }),
   });
 }
+
+// Searches for exactly this class.
+export const whole = (className: string): SearchTerm => ({ className, wholeClass: true });
+
+// Searches for this text anywhere in a class.
+export const part = (className: string): SearchTerm => ({ className, wholeClass: false });

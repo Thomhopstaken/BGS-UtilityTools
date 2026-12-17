@@ -11,6 +11,7 @@ export class PaneView implements ClassSearcherViewPort {
   private readonly form: HTMLFormElement;
   private readonly classInput: HTMLInputElement;
   private readonly classError: HTMLElement;
+  private readonly wholeClassBox: HTMLInputElement;
   private readonly searchButton: HTMLButtonElement;
   private readonly outcome: HTMLElement;
   private readonly results: HTMLElement;
@@ -27,6 +28,7 @@ export class PaneView implements ClassSearcherViewPort {
     this.form = requireElement(root, "#classForm", HTMLFormElement);
     this.classInput = requireElement(root, "#classInput", HTMLInputElement);
     this.classError = requireElement(root, "#classError", HTMLElement);
+    this.wholeClassBox = requireElement(root, "#wholeClassBox", HTMLInputElement);
     this.searchButton = requireElement(root, "#searchButton", HTMLButtonElement);
     this.outcome = requireElement(root, "#outcome", HTMLElement);
     this.results = requireElement(root, "#results", HTMLElement);
@@ -61,6 +63,10 @@ export class PaneView implements ClassSearcherViewPort {
 
   readQuery(): string {
     return this.classInput.value;
+  }
+
+  readWholeClass(): boolean {
+    return this.wholeClassBox.checked;
   }
 
   // Empties the field and puts the cursor in it for the next search.
@@ -102,7 +108,7 @@ export class PaneView implements ClassSearcherViewPort {
   }
 
   setBusy(busy: boolean): void {
-    for (const control of [this.classInput, this.searchButton, this.expandAllButton, this.collapseAllButton, this.clearButton]) {
+    for (const control of [this.classInput, this.wholeClassBox, this.searchButton, this.expandAllButton, this.collapseAllButton, this.clearButton]) {
       control.disabled = busy;
     }
     console.debug(`class searcher busy: ${busy}`);

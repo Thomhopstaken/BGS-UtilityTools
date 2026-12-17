@@ -11,9 +11,11 @@ import {
 import type { ClassSearchResult, ThemeFiles } from "../../ClassSearcher/search/classSearch";
 import type { ClassMatch } from "../../ClassSearcher/search/findClassUsages";
 import type { Status } from "../../shared/design/status";
+import { part, whole } from "./helpers/classBuilders";
 
 class FakeView implements ClassSearcherViewPort {
   query = "";
+  wholeClass = false;
   fieldErrors: string[] = [];
   outcome: Status[] = [];
   // Every status shown, also the ones cleared later.
@@ -23,6 +25,9 @@ class FakeView implements ClassSearcherViewPort {
 
   readQuery(): string {
     return this.query;
+  }
+  readWholeClass(): boolean {
+    return this.wholeClass;
   }
   clearQuery(): void {
     this.query = "";
@@ -59,7 +64,7 @@ function match(documentId: string, elementId: string | null): ClassMatch {
 }
 
 function result(matches: ClassMatch[], documentsSearched = 3, themeFiles: ThemeFiles = { read: 2, failed: [] }): ClassSearchResult {
-  return { className: "card", matches, documentsSearched, themeFiles };
+  return { matches, documentsSearched, themeFiles };
 }
 
 function setup(overrides: Partial<ClassSearcherDeps> = {}) {
@@ -87,13 +92,22 @@ describe("ClassSearcherPane.submit", () => {
     const { view, deps, pane } = setup();
     view.query = " .card ";
     await pane.submit();
-    expect(deps.search).toHaveBeenCalledWith("card");
+    expect(deps.search).toHaveBeenCalledWith(part("card"));
     expect(view.shown[0]).toEqual({ tone: "info", text: "Searching for card in pages, snippets, layouts, building blocks and page templates…" });
-    expect(view.outcome).toEqual([{ tone: "success", text: "Found 3 elements using card in 2 documents." }]);
+    expect(view.outcome).toEqual([{ tone: "success", text: "Found 3 elements using a class containing card in 2 documents." }]);
     const shown = view.results[view.results.length - 1];
     expect(shown).toMatchObject({ meta: "12:00:00 · 0.0 s", elements: 3, documents: 2 });
     expect(shown?.nodes.map((node) => node.label)).toEqual(["Sales.A", "Sales.B"]);
     expect(view.busy).toEqual([true, false]);
+  });
+
+  it("searches only the whole class when the checkbox is on", async () => {
+    const { view, deps, pane } = setup();
+    view.query = "card";
+    view.wholeClass = true;
+    await pane.submit();
+    expect(deps.search).toHaveBeenCalledWith(whole("card"));
+    expect(view.outcome).toEqual([{ tone: "success", text: "Found 3 elements using card in 2 documents." }]);
   });
 
   it("hides the old results while searching", async () => {
@@ -107,7 +121,7 @@ describe("ClassSearcherPane.submit", () => {
     const { view, pane } = setup({ search: async () => result([], 12) });
     view.query = "card";
     await pane.submit();
-    expect(view.outcome).toEqual([{ tone: "warning", text: "No element uses card in 12 documents." }]);
+    expect(view.outcome).toEqual([{ tone: "warning", text: "No element uses a class containing card in 12 documents." }]);
     expect(view.results).toEqual([null]);
   });
 
@@ -200,7 +214,9 @@ describe("themeWarningOf", () => {
 
 describe("outcomeOf", () => {
   it("is a success with the counts, or a warning without results", () => {
-    expect(outcomeOf("card", 1, 1, 5)).toEqual({ tone: "success", text: "Found 1 element using card in 1 document." });
-    expect(outcomeOf("card", 0, 0, 1)).toEqual({ tone: "warning", text: "No element uses card in 1 document." });
+    expect(outcomeOf(whole("card"), 1, 1, 5)).toEqual({ tone: "success", text: "Found 1 element using card in 1 document." });
+    expect(outcomeOf(whole("card"), 0, 0, 1)).toEqual({ tone: "warning", text: "No element uses card in 1 document." });
+    expect(outcomeOf(part("card"), 1, 1, 5)).toEqual({ tone: "success", text: "Found 1 element using a class containing card in 1 document." });
+    expect(outcomeOf(part("card"), 0, 0, 1)).toEqual({ tone: "warning", text: "No element uses a class containing card in 1 document." });
   });
 });

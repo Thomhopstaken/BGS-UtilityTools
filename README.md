@@ -57,9 +57,10 @@ Domain models, module settings, module security, view entity sources, document t
 
 Finds where a CSS class is used. It never changes your app.
 
-- Enter one class name; a leading `.` is ignored (`.card` = `card`).
-- The match is exact and case-sensitive, like CSS: `card` doesn't match `card--big` or `Card`.
-- Searches the **Class** field, and the string literals in the **Dynamic classes** expression. A class built from parts (`'card--' + $Status`) can't be found.
+- Enter one class name or a part of it; a leading `.` is ignored (`.card` = `card`).
+- Finds your text anywhere in a class: `card` also finds `card--big` and `discard`. Turn on **Whole class only** to find just `card`.
+- Upper and lower case matter, like in CSS: `card` doesn't find `Card`.
+- Searches the **Class** field, and the string literals in the **Dynamic classes** expression. Of a class built from parts (`'card--' + $Status`), only the quoted part is found: search `card--`, not `card--active`.
 - Also finds classes added by **design properties**, read from your theme's `themesource/*/web/design-properties.json` files. Web only: design properties on native pages aren't supported, and options that set a CSS variable have no class.
 - Searches pages, snippets, layouts, building blocks and page templates in your own modules; Marketplace modules are skipped.
 - Results show as a tree: document › parent widget › element. Click a row to open it in Studio Pro.
