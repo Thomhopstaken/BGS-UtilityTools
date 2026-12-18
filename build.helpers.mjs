@@ -25,6 +25,17 @@ async function copyExtensionAssetsToApplication(appExtensionDirPath, outDir) {
     await fs.cp(outDir, deployedExtensionPath, { recursive: true });
 }
 
+// Shared chunks get a new name when their content changes, so old ones would pile up and be copied to the app.
+export const cleanOutDirPlugin = outDir => ({
+    name: "clean-out-dir",
+    setup(build) {
+        build.onStart(async () => {
+            await fs.rm(outDir, { recursive: true, force: true });
+            console.debug(`emptied ${outDir}`);
+        });
+    }
+});
+
 export const copyToAppPlugin = (appDir, outDir, extensionDirectoryName) => ({
     name: "copy-to-app",
     setup(build) {
@@ -33,7 +44,8 @@ export const copyToAppPlugin = (appDir, outDir, extensionDirectoryName) => ({
                 const appExtensionDirPath = await ensureExtensionDirectoryExists(appDir, extensionDirectoryName);
 
                 if (appExtensionDirPath) {
-                    copyExtensionAssetsToApplication(appExtensionDirPath, outDir);
+                    // Awaited, so a rebuild in watch mode can't empty outDir during the copy.
+                    await copyExtensionAssetsToApplication(appExtensionDirPath, outDir);
                 } else {
                     console.error("Could not find Mendix application directory:", appDir);
                     console.info("Skipping copying the extension to application directory");

@@ -146,6 +146,7 @@ export class ClassSearcherPane {
     console.info(`class searcher: opening ${target.documentId}${target.elementId === undefined ? "" : ` at ${target.elementId}`}`);
     try {
       await this.deps.open(target);
+      console.debug(`class searcher: opened ${target.documentId}`);
     } catch (error: unknown) {
       console.info(`class searcher: opening ${target.documentId} failed: ${error}`);
       this.view.showOutcome({ tone: "error", text: `Could not open the document: ${errorMessage(error)}` });
