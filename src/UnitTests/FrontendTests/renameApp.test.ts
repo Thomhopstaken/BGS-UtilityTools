@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { combineRenames, type DumpUnit, findLeftovers, findMarketplaceChanges, findRenames, readContents } from "../../FrontendTests/Rename/support/appContents";
+import { combineRenames, type DumpUnit, findHashChanges, findLeftovers, findLocalNames, findRenames, readContents } from "../../FrontendTests/Rename/support/appContents";
+import { compareRenames, inModule, localNamesOf, localNamesWith, qualify } from "../../FrontendTests/Rename/support/expectations";
 import { findErrors, findModeler, readApp, sortVersions } from "../../FrontendTests/Rename/support/mendixTools";
 import { copyApp, findMpr, isCopied, readAppDir } from "../../FrontendTests/Rename/support/testApp";
 
@@ -74,14 +75,37 @@ const UNITS: readonly DumpUnit[] = [
   { $ID: "dm", $Type: "DomainModels$DomainModel", $ContainerID: "sales", entities: [{ $ID: "e1", name: "Order" }], associations: [{ $ID: "a1", name: "Order_Line" }], crossAssociations: [{ $ID: "a2", name: "Order_User" }] },
   { $ID: "mf", $Type: "Microflows$Microflow", $ContainerID: "folder", name: "ACT_Order", ...{ uses: "Sales.Order", xpath: "[Sales.Order_Line/Sales.Line/Price > 1] @Sales.Limit" } },
   { $ID: "shop", $Type: "Projects$Module", $ContainerID: "root", name: "Shop", fromAppStore: true },
-  { $ID: "page", $Type: "Pages$Page", $ContainerID: "shop", name: "Home", ...{ uses: "Sales.Order" } },
+  { $ID: "page", $Type: "Pages$Page", $ContainerID: "shop", name: "Home", ...{ uses: "Sales.Order", parameters: [{ $Type: "Pages$PageParameter", name: "Order" }] } },
+  { $ID: "doc", $Type: "DocumentTemplates$DocumentTemplate", $ContainerID: "sales", name: "TEMP_Order", ...{ uses: "Sales.Order" } },
 ];
+
+// A microflow as mx dump-mpr writes it, with one local name of each kind.
+const FLOW = {
+  $Type: "Microflows$Microflow",
+  name: "ACT_Order",
+  returnVariableName: "NewOrder",
+  objectCollection: {
+    objects: [
+      { $Type: "Microflows$MicroflowParameterObject", name: "Order" },
+      { $Type: "Microflows$ActionActivity", action: { $Type: "Microflows$CreateObjectAction", outputVariableName: "NewOrder" } },
+      { $Type: "Microflows$ActionActivity", action: { $Type: "Microflows$CreateVariableAction", variableName: "Total" } },
+      { $Type: "Microflows$ActionActivity", action: { $Type: "Microflows$RestCallAction", resultHandling: { $Type: "Microflows$ResultHandling", outputVariableName: "Response" } } },
+      { $Type: "Microflows$LoopedActivity", loopSource: { $Type: "Microflows$IterableList", variableName: "IteratorOrder" } },
+      // Not declarations: an empty output, a widget name and a reference.
+      { $Type: "Microflows$ActionActivity", action: { $Type: "Microflows$CommitAction", outputVariableName: "", commitVariableName: "Order" } },
+      { $Type: "Pages$DataView", name: "dvOrder" },
+    ],
+  },
+};
 
 describe("readContents", () => {
   const contents = readContents(UNITS);
 
   it("lists the app's own documents, entities and associations", () => {
-    expect([...contents.documents]).toEqual([["mf", { qualifiedName: "Sales.ACT_Order", type: "Microflows$Microflow" }]]);
+    expect([...contents.documents]).toEqual([
+      ["mf", { qualifiedName: "Sales.ACT_Order", type: "Microflows$Microflow" }],
+      ["doc", { qualifiedName: "Sales.TEMP_Order", type: "DocumentTemplates$DocumentTemplate" }],
+    ]);
     const excluded = readContents(UNITS.map((unit) => (unit.$ID === "mf" ? { ...unit, excluded: true } : unit)));
     expect(excluded.documents.get("mf")).toEqual({ qualifiedName: "Sales.ACT_Order", type: "Microflows$Microflow", excluded: true });
     expect([...contents.entities.values()].map(({ qualifiedName }) => qualifiedName)).toEqual(["Sales.Order"]);
@@ -89,16 +113,78 @@ describe("readContents", () => {
   });
 
   it("finds names in references and expressions, but not constants or Marketplace documents", () => {
-    expect(findLeftovers(["Sales.Order", "Sales.Order_Line", "Sales.Limit", "Sales.Ord"], contents)).toEqual(["Sales.Order in Sales.ACT_Order", "Sales.Order_Line in Sales.ACT_Order"]);
+    expect(findLeftovers(["Sales.Order", "Sales.Order_Line", "Sales.Limit", "Sales.Ord"], contents)).toEqual(["Sales.Order in Sales.ACT_Order", "Sales.Order in Sales.TEMP_Order", "Sales.Order_Line in Sales.ACT_Order"]);
   });
 
   it("sees a changed, removed and added Marketplace document", () => {
     const changed = readContents(UNITS.map((unit) => (unit.$ID === "page" ? { ...unit, uses: "Sales.Purchase" } : unit)));
     const removed = readContents(UNITS.filter(({ $ID }) => $ID !== "page"));
-    expect(findMarketplaceChanges(contents.marketplace, readContents(UNITS).marketplace)).toEqual([]);
-    expect(findMarketplaceChanges(contents.marketplace, changed.marketplace)).toEqual(["Shop.Home changed"]);
-    expect(findMarketplaceChanges(contents.marketplace, removed.marketplace)).toEqual(["Shop.Home is gone"]);
-    expect(findMarketplaceChanges(removed.marketplace, contents.marketplace)).toEqual(["Shop.Home was added"]);
+    expect(findHashChanges(contents.marketplace, readContents(UNITS).marketplace)).toEqual([]);
+    expect(findHashChanges(contents.marketplace, changed.marketplace)).toEqual(["Shop.Home changed"]);
+    expect(findHashChanges(contents.marketplace, removed.marketplace)).toEqual(["Shop.Home is gone"]);
+    expect(findHashChanges(removed.marketplace, contents.marketplace)).toEqual(["Shop.Home was added"]);
+  });
+
+  it("hashes the app's document templates, so any change shows", () => {
+    expect([...contents.templates.values()].map(({ label }) => label)).toEqual(["Sales.TEMP_Order"]);
+    const changed = readContents(UNITS.map((unit) => (unit.$ID === "doc" ? { ...unit, uses: "Sales.Purchase" } : unit)));
+    expect(findHashChanges(contents.templates, changed.templates)).toEqual(["Sales.TEMP_Order changed"]);
+  });
+
+  it("lists the local names of the app's own documents only", () => {
+    const withFlow = readContents(UNITS.map((unit) => (unit.$ID === "mf" ? { ...unit, ...FLOW } : unit)));
+    expect([...withFlow.localNames]).toEqual([["Sales.ACT_Order", ["IteratorOrder", "NewOrder", "Order", "Response", "Total"]]]);
+  });
+});
+
+describe("findLocalNames", () => {
+  it("finds parameters, variables, return variables and outputs, but no widgets or references", () => {
+    expect([...findLocalNames(FLOW)].sort()).toEqual(["IteratorOrder", "NewOrder", "Order", "Response", "Total"]);
+  });
+
+  it("finds page, snippet, action and dataset parameters and page variables", () => {
+    const units = [
+      { $Type: "Pages$Page", parameters: [{ $Type: "Pages$PageParameter", name: "Order" }], variables: [{ $Type: "Pages$LocalVariable", name: "ShowOrder" }] },
+      { $Type: "Pages$Snippet", parameters: [{ $Type: "Pages$SnippetParameter", name: "Line" }] },
+      { $Type: "JavaActions$JavaAction", actionParameters: [{ $Type: "JavaActions$JavaActionParameter", name: "Input" }] },
+      { $Type: "JavaScriptActions$JavaScriptAction", actionParameters: [{ $Type: "JavaScriptActions$JavaScriptActionParameter", name: "Client" }] },
+      { $Type: "DataSets$DataSet", parameters: [{ $Type: "DataSets$DataSetParameter", name: "Report" }] },
+      { $Type: "Workflows$Workflow", name: "WF_Order", outputVariableName: "NotAFlow" },
+    ];
+    expect([...findLocalNames(units)].sort()).toEqual(["Client", "Input", "Line", "Order", "Report", "ShowOrder"]);
+  });
+
+  it("reads anything else as nothing", () => {
+    expect([...findLocalNames(null)]).toEqual([]);
+    expect([...findLocalNames("Order")]).toEqual([]);
+  });
+});
+
+describe("expectations", () => {
+  it("keeps the renames of one module", () => {
+    expect([...inModule([["Fix.A", "Fix.B"], ["Other.A", "Other.B"], ["Fixtures.A", "Fixtures.B"]], "Fix")]).toEqual([["Fix.A", "Fix.B"]]);
+  });
+
+  it("qualifies names", () => {
+    expect([...qualify({ A: "B" }, "Fix")]).toEqual([["Fix.A", "Fix.B"]]);
+  });
+
+  it("names each difference, with the document type", () => {
+    const expected = qualify({ A: "B", C: "D", E: "F" }, "M");
+    const actual = new Map([["M.A", "M.B"], ["M.C", "M.X"], ["M.G", "M.H"]]);
+    const typeOf = (name: string) => (name === "M.E" ? "Workflows$Workflow" : undefined);
+    expect(compareRenames(expected, actual, typeOf)).toEqual(["M.C: expected M.D, renamed to M.X", "M.E (Workflow): expected M.F, not renamed", "M.G: not expected, renamed to M.H"]);
+    expect(compareRenames(expected, new Map(expected))).toEqual([]);
+  });
+
+  it("finds a module's local names with a text, case-sensitively", () => {
+    const localNames = new Map([
+      ["Fix.ACT_A", ["Order", "OrderCount", "order"]],
+      ["Fix.ACT_B", ["Order", "Line"]],
+      ["Other.ACT_C", ["OrderOther"]],
+    ]);
+    expect(localNamesWith(localNames, "Fix", "Order")).toEqual(["Order", "OrderCount"]);
+    expect([...localNamesOf(localNames, "Fix")].sort()).toEqual(["Line", "Order", "OrderCount", "order"]);
   });
 });
 
@@ -139,7 +225,7 @@ describe("Mendix tools", () => {
       return "";
     };
     expect(await findErrors("C:\\M", mpr, write('{"errors":[{"code":"CE1"}]}'))).toEqual(['{"code":"CE1"}']);
-    expect((await readApp("C:\\M", mpr, write(`\uFEFF${JSON.stringify({ units: UNITS })}`))).documents.size).toBe(1);
+    expect((await readApp("C:\\M", mpr, write(`\uFEFF${JSON.stringify({ units: UNITS })}`))).documents.size).toBe(2);
     expect(readdirSync(folder)).toEqual([]);
   });
 

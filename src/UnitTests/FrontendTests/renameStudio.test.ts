@@ -87,10 +87,16 @@ describe("RenameRun", () => {
     const groups = [
       { title: "Skipped documents", rows: [{ what: "M.A", note: "taken" }] },
       { title: "Renamed documents", rows: [{ what: "M.B → M.C", note: "Page" }] },
+      { title: "Code and reports", rows: [{ what: "Check document templates", note: "3 document templates are deprecated and not updated." }] },
       { title: "Timings", rows: [{ what: "Total 3 s", note: "" }] },
     ];
     const run = runWith("pane: confirmation given", SPOT, false, { outcome: "success", groups });
-    expect(await run.submit("Rename", "Yes")).toEqual({ outcome: "success", problems: ["M.A: taken"], renamed: [["M.B", "M.C"]] });
+    expect(await run.submit("Rename", "Yes")).toEqual({
+      outcome: "success",
+      problems: ["M.A: taken"],
+      renamed: [["M.B", "M.C"]],
+      checks: ["Check document templates: 3 document templates are deprecated and not updated."],
+    });
   });
 
   it("fails when the pane got another answer", async () => {

@@ -1,0 +1,7 @@
+mdl 1;
+-- Edge cases from modules that are removed, moved to Core first.
+-- The only Java action in an app module.
+MOVE JAVA ACTION Maintenance.GetSystemVariables TO Core;
+-- Excluded constants (lead: excluded documents are renamed too).
+MOVE CONSTANT SlackBot.BluetracksRootUrl_Development TO Core;
+MOVE CONSTANT SlackBot.BluetracksRootUrl_Production TO Core;

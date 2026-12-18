@@ -7,8 +7,22 @@ import { PRE_FIXER_MARKER, PreFixerDriver } from "../PreFixer/PreFixerDriver";
 import type { DevtoolsSession } from "../support/DevtoolsSession";
 import { findPane } from "../support/findPane";
 import { readPort } from "../support/settings";
-import { ENTITY, PREFIX, REMOVED_PREFIX } from "./cases";
-import { type AppContents, combineRenames, findLeftovers, findMarketplaceChanges, findRenames } from "./support/appContents";
+import {
+  ASSOCIATION_RENAMES,
+  DOCUMENT_TEMPLATES,
+  DUPLICATE,
+  ENTITY,
+  FIXTURE_RENAMES,
+  FIXTURES,
+  FIXTURES_KEPT,
+  LOCAL_NAMES_KEPT,
+  LOCAL_NAMES_OTHER_CASE,
+  PREFIX,
+  PREFIX_GROUPS,
+  REMOVED_PREFIX,
+} from "./cases";
+import { type AppContents, combineRenames, findHashChanges, findLeftovers, findRenames, type NamedItem } from "./support/appContents";
+import { compareRenames, inModule, localNamesOf, localNamesWith, qualify } from "./support/expectations";
 import { findErrors, findModeler, readApp } from "./support/mendixTools";
 import { RenameRun, type RunResult } from "./support/RenameRun";
 import { checkPortFree, StudioPro } from "./support/StudioPro";
@@ -56,6 +70,16 @@ function savedApp(): AppContents {
 }
 
 const namesOf = (items: AppContents["entities"]): string[] => [...items.values()].map(({ qualifiedName }) => qualifiedName).sort();
+// A fixture's qualified name.
+const fixture = (name: string): string => `${FIXTURES}.${name}`;
+// The document type of a name from before the runs, for failure messages.
+const typeBefore = (name: string): string | undefined => [...before.documents.values()].find(({ qualifiedName }) => qualifiedName === name)?.type;
+
+// What each document from before is called on disk now: "(not in the app)" when there was none, "(gone)" when it went.
+function nowCalled(items: ReadonlyMap<string, NamedItem>, after: ReadonlyMap<string, NamedItem>, name: string): string {
+  const id = [...items].find(([, { qualifiedName }]) => qualifiedName === name)?.[0];
+  return id === undefined ? "(not in the app)" : (after.get(id)?.qualifiedName ?? "(gone)");
+}
 
 beforeAll(async () => {
   // Before the copying and checking, which take minutes.
@@ -101,19 +125,40 @@ describe("NameChanger", () => {
     await pane.typeName(ENTITY.newName);
   }
 
+  // The Yes run; undefined until it is done.
+  let result: RunResult | undefined;
+  const ran = (): RunResult => {
+    if (result === undefined) {
+      throw new Error(`Nothing to check: see "renames ${OLD_ENTITY} to ${ENTITY.newName}".`);
+    }
+    return result;
+  };
+
   it("starts nothing when the answer is No", async () => {
     await fillIn();
-    expect(await run.submit(question, "No")).toEqual({ outcome: "", problems: [], renamed: [] });
+    expect(await run.submit(question, "No")).toEqual({ outcome: "", problems: [], renamed: [], checks: [] });
     await pane.chooseModule(ENTITY.module);
     expect((await pane.read()).entities.map(({ text }) => text)).toContain(ENTITY.name);
   });
 
   it(`renames ${OLD_ENTITY} to ${ENTITY.newName}`, async () => {
     await fillIn();
-    const { outcome, problems, renamed } = await run.submit(question, "Yes");
+    result = await run.submit(question, "Yes");
+    const { outcome, problems, renamed } = result;
     reported.push(renamed);
     expect({ outcome, problems }).toEqual({ outcome: "success", problems: [] });
     expect(renamed.length).toBeGreaterThan(0);
+  });
+
+  // T1: a failure names the document type, so an updater that skips a whole type shows.
+  it(`renames exactly the expected ${FIXTURES} documents`, () => {
+    const done = inModule(ran().renamed, FIXTURES);
+    expect(compareRenames(qualify(FIXTURE_RENAMES, FIXTURES), done, typeBefore)).toEqual([]);
+  });
+
+  // T4
+  it(`warns about the ${DOCUMENT_TEMPLATES} document templates it leaves alone`, () => {
+    expect(ran().checks).toContain(`Check document templates: ${DOCUMENT_TEMPLATES} document templates are deprecated and not updated.`);
   });
 });
 
@@ -191,6 +236,46 @@ describe("the saved app", () => {
   });
 
   it("has the same Marketplace modules", () => {
-    expect(findMarketplaceChanges(before.marketplace, savedApp().marketplace)).toEqual([]);
+    expect(findHashChanges(before.marketplace, savedApp().marketplace)).toEqual([]);
+  });
+
+  // T1, for what the run log doesn't list.
+  it(`has the expected names for the associations of ${FIXTURES}`, () => {
+    const done = new Map(Object.keys(ASSOCIATION_RENAMES).map((name) => [name, nowCalled(before.associations, savedApp().associations, name)]));
+    expect(Object.fromEntries(done)).toEqual(ASSOCIATION_RENAMES);
+  });
+
+  // T2: parameters, variables, page and snippet parameters, page variables and action parameters.
+  it(`renamed every local name of the entity's type in ${FIXTURES}, and no other`, () => {
+    const app = savedApp();
+    expect(localNamesWith(before.localNames, FIXTURES, ENTITY.name).length, `${FIXTURES} has no local names to rename`).toBeGreaterThan(LOCAL_NAMES_KEPT.length);
+    expect(localNamesWith(app.localNames, FIXTURES, ENTITY.name)).toEqual([...LOCAL_NAMES_KEPT].sort());
+    const declared = localNamesOf(app.localNames, FIXTURES);
+    expect(LOCAL_NAMES_OTHER_CASE.filter((name) => !declared.has(name)), "names in another case that are gone").toEqual([]);
+  });
+
+  // T3
+  it(`kept the names of the ${FIXTURES} documents it must leave alone`, () => {
+    const now = Object.fromEntries(FIXTURES_KEPT.map((name) => [name, nowCalled(before.documents, savedApp().documents, fixture(name))]));
+    expect(now).toEqual(Object.fromEntries(FIXTURES_KEPT.map((name) => [name, fixture(name)])));
+  });
+
+  // T3
+  it("left the document templates exactly as they were", () => {
+    expect(before.templates.size, "document templates in the app").toBe(DOCUMENT_TEMPLATES);
+    expect(findHashChanges(before.templates, savedApp().templates)).toEqual([]);
+  });
+
+  // T5: microflows and nanoflows share a prefix; rules have their own.
+  it(`renamed ${PREFIX.from}_ nanoflows with the microflows, and no rule`, () => {
+    const now = Object.fromEntries(Object.keys(PREFIX_GROUPS).map((name) => [name, nowCalled(before.documents, savedApp().documents, fixture(name))]));
+    expect(now).toEqual(Object.fromEntries(Object.entries(PREFIX_GROUPS).map(([name, after]) => [name, fixture(after)])));
+  });
+
+  // T6: excluded documents are renamed too (lead's decision).
+  it(`gave both ${DUPLICATE.from} flows, one excluded, the new prefix`, () => {
+    const ids = [...before.documents].filter(([, { qualifiedName }]) => qualifiedName === fixture(DUPLICATE.from)).map(([id]) => id);
+    expect(ids.map((id) => before.documents.get(id)?.excluded === true).sort(), "one copy and one excluded copy (testplan/04, S6)").toEqual([false, true]);
+    expect(ids.map((id) => savedApp().documents.get(id)?.qualifiedName)).toEqual([fixture(DUPLICATE.to), fixture(DUPLICATE.to)]);
   });
 });

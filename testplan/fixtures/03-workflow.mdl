@@ -1,0 +1,85 @@
+mdl 1;
+-- Rename fixtures, part 3: a workflow on TimeTrack.LoggedHours, its pages and the workflow activities (F1–F3).
+
+-- F1: microflow the workflow calls.
+CREATE MICROFLOW RenameFixtures.WFA_LoggedHours_Prepare ($LoggedHours: TimeTrack.LoggedHours)
+FOLDER 'Workflow'
+BEGIN
+  CHANGE $LoggedHours (FixtureApproved = false) COMMIT;
+END;
+
+-- F3: admin page (System.Workflow) and task page (System.WorkflowUserTask) with the workflow client actions.
+CREATE PAGE RenameFixtures.LoggedHours_WorkflowAdmin FOLDER 'Workflow' (
+  Title: 'Logged hours workflow',
+  Layout: Atlas_Core.Atlas_Default,
+  Params: ( $Workflow: System.Workflow )
+)
+{
+  dataview dvWorkflow (DataSource: $Workflow) {
+    dynamictext dtWorkflow (Content: '{1}', ContentParams: ({1} = Name))
+  }
+};
+
+CREATE PAGE RenameFixtures.LoggedHours_UserTask FOLDER 'Workflow' (
+  Title: 'Approve logged hours',
+  Layout: Atlas_Core.Atlas_Default,
+  Params: ( $WorkflowUserTask: System.WorkflowUserTask )
+)
+{
+  dataview dvTask (DataSource: $WorkflowUserTask) {
+    dynamictext dtTask (Content: '{1}', ContentParams: ({1} = Name))
+    dataview dvTaskWorkflow (DataSource: $currentObject/System.WorkflowUserTask_Workflow) {
+      actionbutton btnOpenWorkflow (Caption: 'Workflow', Action: OPEN WORKFLOW with (DefaultPage: RenameFixtures.LoggedHours_WorkflowAdmin))
+    }
+    footer {
+      actionbutton btnApprove (Caption: 'Approve', Action: COMPLETE TASK 'Approve')
+      actionbutton btnReject (Caption: 'Reject', Action: COMPLETE TASK 'Reject')
+      actionbutton btnOpenTask (Caption: 'Open task', Action: OPEN USER TASK)
+    }
+  }
+};
+
+-- F1: the workflow, with the entity as context, a call microflow, a decision and a user task.
+CREATE WORKFLOW RenameFixtures.WF_LoggedHours_Approve
+  FOLDER 'Workflow'
+  PARAMETER $WorkflowContext: TimeTrack.LoggedHours
+  DISPLAY 'Hours for {1}' WITH ({1} = $WorkflowContext/ProjectName)
+BEGIN
+  CALL MICROFLOW RenameFixtures.WFA_LoggedHours_Prepare(LoggedHours = $WorkflowContext) CAPTION 'Prepare';
+  DECISION CheckHours $WorkflowContext/HoursWorked > 8 CAPTION 'Many hours?'
+    OUTCOMES
+      TRUE -> {
+        USER TASK ApproveHours 'Approve hours'
+          PAGE RenameFixtures.LoggedHours_UserTask
+          TARGETING USERS XPATH [Active = true()]
+          TASK NAME 'Approve {1}' WITH ({1} = $WorkflowContext/ProjectName)
+          OUTCOMES 'Approve' { } 'Reject' { };
+      }
+      FALSE -> { };
+END WORKFLOW;
+
+-- F2: the workflow microflow activities. $WorkflowLoggedHours (entity type) is renamed; $LoggedHoursWorkflow (System.Workflow) is not.
+CREATE MICROFLOW RenameFixtures.ACT_LoggedHours_Workflow ($LoggedHours: TimeTrack.LoggedHours, $UserTask: System.WorkflowUserTask)
+FOLDER 'Workflow'
+BEGIN
+  $LoggedHoursWorkflow = CALL WORKFLOW RenameFixtures.WF_LoggedHours_Approve ($LoggedHours);
+  $WorkflowLoggedHours = GET WORKFLOW DATA $LoggedHoursWorkflow AS RenameFixtures.WF_LoggedHours_Approve;
+  $LoggedHoursWorkflows = GET WORKFLOWS FOR $LoggedHours;
+  $LoggedHoursRecords = GET WORKFLOW ACTIVITY RECORDS $LoggedHoursWorkflow;
+  WORKFLOW OPERATION PAUSE $LoggedHoursWorkflow;
+  OPEN WORKFLOW $LoggedHoursWorkflow;
+  OPEN USER TASK $UserTask;
+  SET TASK OUTCOME $UserTask 'Approve';
+  LOCK WORKFLOW RenameFixtures.WF_LoggedHours_Approve;
+  UNLOCK WORKFLOW RenameFixtures.WF_LoggedHours_Approve;
+END;
+
+-- F3: call workflow client action on the fixture page.
+ALTER PAGE RenameFixtures.LoggedHours_Widgets {
+  INSERT AFTER dtDatabase {
+    actionbutton btnStartWorkflow (Caption: 'Approve', Action: CALL WORKFLOW RenameFixtures.WF_LoggedHours_Approve)
+  };
+};
+
+GRANT VIEW ON PAGE RenameFixtures.LoggedHours_UserTask TO RenameFixtures.User;
+GRANT VIEW ON PAGE RenameFixtures.LoggedHours_WorkflowAdmin TO RenameFixtures.User;

@@ -17,6 +17,8 @@ export type RunResult = {
   readonly problems: readonly string[];
   // Old and new qualified name of every document the run log calls renamed.
   readonly renamed: readonly (readonly [string, string])[];
+  // What the run log asks the user to check by hand ("Code and reports"), with the reason.
+  readonly checks: readonly string[];
 };
 
 // Submits a filled-in form for real. Needs a Studio Pro the tests started, so it can't reach an app the user has open.
@@ -44,7 +46,7 @@ export class RenameRun {
     }
     await waitUntil("the rename to finish", () => this.isBusy(), (busy) => !busy, RENAME_MS, 1000);
     const result = await this.read();
-    console.info(`rename run: ${result.outcome}, ${result.renamed.length} documents renamed, ${result.problems.length} problems`);
+    console.info(`rename run: ${result.outcome}, ${result.renamed.length} documents renamed, ${result.problems.length} problems, ${result.checks.length} checks`);
     return result;
   }
 
@@ -69,9 +71,11 @@ export class RenameRun {
       };
     });
     const rows = (title: string) => groups.filter((group) => group.title === title).flatMap((group) => group.rows);
+    const lines = (titles: readonly string[]) => titles.flatMap(rows).map(({ what, note }) => `${what}: ${note}`);
     return {
       outcome,
-      problems: ["Failed documents", "Skipped documents", "Skipped renames"].flatMap(rows).map(({ what, note }) => `${what}: ${note}`),
+      problems: lines(["Failed documents", "Skipped documents", "Skipped renames"]),
+      checks: lines(["Code and reports"]),
       renamed: rows("Renamed documents").map(({ what }) => {
         const [from, to] = what.split(" → ");
         return [from, to] as const;

@@ -1,0 +1,17 @@
+mdl 1;
+-- Rename fixtures, part 4 (F18): two microflows with the same name, one excluded. The PreFixer renames both (lead's decision, T6).
+-- mxcli refuses a name that is taken, also for an excluded document. So this script creates the excluded copy as
+-- ACT_Duplicate_Excluded, and the lead renames it to ACT_Duplicate in Studio Pro.
+
+CREATE MICROFLOW RenameFixtures.ACT_Duplicate ()
+FOLDER 'PreFixer'
+BEGIN
+  LOG INFO NODE 'RenameFixtures' 'included copy';
+END;
+
+@excluded
+CREATE MICROFLOW RenameFixtures.ACT_Duplicate_Excluded ()
+FOLDER 'PreFixer'
+BEGIN
+  LOG INFO NODE 'RenameFixtures' 'excluded copy';
+END;
