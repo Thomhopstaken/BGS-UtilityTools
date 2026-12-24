@@ -1,9 +1,9 @@
 import * as esbuild from "esbuild";
-import { copyToAppPlugin, copyManifestPlugin, commonConfig } from "./build.helpers.mjs";
+import { cleanOutDirPlugin, copyToAppPlugin, copyManifestPlugin, commonConfig } from "./build.helpers.mjs";
 import parseArgs from "minimist";
 
 const outDir = `dist/BGS-UtilityTools`;
-const appDir = "C:\\Users\\ThomHopstaekn\\Mendix\\BGS - Tracks-Branch_TestExtension";
+const appDir = "C:\\Users\\ThomHopstaekn\\Mendix\\ExtensionTesting-main";
 const extensionDirectoryName = "extensions";
 
 const entryPoints = [
@@ -38,7 +38,11 @@ const buildContext = await esbuild.context({
     ".svg": "text",
   },
   outdir: outDir,
-  plugins: [copyManifestPlugin(outDir), copyToAppPlugin(appDir, outDir, extensionDirectoryName)],
+  plugins: [
+    cleanOutDirPlugin(outDir),
+    copyManifestPlugin(outDir),
+    copyToAppPlugin(appDir, outDir, extensionDirectoryName),
+  ],
   entryPoints,
 });
 

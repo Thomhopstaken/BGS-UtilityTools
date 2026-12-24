@@ -1,0 +1,339 @@
+mdl 1;
+-- Rename fixtures, part 2: documents that use TimeTrack.LoggedHours (F4ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œF17).
+-- Renamed: documents and entity-typed variables with LoggedHours in their name.
+-- Kept: $LoggedHoursCount, $LoggedHoursTags, $ShowLoggedHours (other types), $loggedHours (other case),
+-- and the excluded types (layout, menu, scheduled event, consumed REST).
+
+-- F6, F5: Java and JavaScript action with the entity and a type parameter.
+CREATE JAVA ACTION RenameFixtures.JA_LoggedHours_Process FOLDER 'Actions' (
+  LoggedHours: TimeTrack.LoggedHours NOT NULL,
+  EntityType: ENTITY <pEntity> NOT NULL,
+  Obj: pEntity
+) RETURNS Boolean
+AS $$
+return LoggedHours != null;
+$$;
+
+CREATE JAVASCRIPT ACTION RenameFixtures.JSA_LoggedHours_Process FOLDER 'Actions' (
+  LoggedHours: TimeTrack.LoggedHours NOT NULL,
+  EntityType: ENTITY <pEntity> NOT NULL,
+  Obj: pEntity
+) RETURNS Boolean PLATFORM Web
+AS $$
+return Promise.resolve(loggedHours != null);
+$$;
+
+-- F7: a rule, called from a decision in ACT_LoggedHours_Actions.
+CREATE RULE RenameFixtures.RULE_LoggedHours_IsValid ($LoggedHours: TimeTrack.LoggedHours)
+RETURNS Boolean
+FOLDER 'Flows'
+BEGIN
+  RETURN $LoggedHours/HoursWorked >= 0;
+END;
+
+-- F9: JSON structure and mappings on the entity and its reference set.
+CREATE JSON STRUCTURE RenameFixtures.JSON_LoggedHours FOLDER 'Integration'
+  SAMPLE '{"hoursWorked": 1.5, "projectName": "x", "tags": [{"name": "a"}]}';
+
+CREATE IMPORT MAPPING RenameFixtures.IMM_LoggedHours FOLDER 'Integration'
+  WITH JSON STRUCTURE RenameFixtures.JSON_LoggedHours
+{
+  create TimeTrack.LoggedHours {
+    HoursWorked = hoursWorked,
+    ProjectName = projectName,
+    create "TimeTrack.LoggedHours_Tag"/RenameFixtures.Tag = tags { Name = name }
+  }
+};
+
+CREATE EXPORT MAPPING RenameFixtures.EXM_LoggedHours FOLDER 'Integration'
+  WITH JSON STRUCTURE RenameFixtures.JSON_LoggedHours
+{
+  TimeTrack.LoggedHours {
+    hoursWorked = HoursWorked,
+    projectName = ProjectName,
+    "TimeTrack.LoggedHours_Tag"/RenameFixtures.Tag AS tags { name = Name }
+  }
+};
+
+-- F10: message definitions (a collection: Mendix 11.14 and earlier).
+CREATE MESSAGE DEFINITION COLLECTION RenameFixtures.MSG_LoggedHours FOLDER 'Integration'
+{
+  DEFINITION LoggedHoursMessage FOR TimeTrack.LoggedHours {
+    HoursWorked,
+    ProjectName,
+    TimeTrack.LoggedHours_Tag/RenameFixtures.Tag { Name }
+  }
+};
+
+-- F4: nanoflows.
+CREATE NANOFLOW RenameFixtures.SUB_LoggedHours_Client ($LoggedHours: TimeTrack.LoggedHours)
+RETURNS Boolean AS $IsPositive
+FOLDER 'Flows'
+BEGIN
+  RETURN $LoggedHours/HoursWorked > 0;
+END;
+
+CREATE NANOFLOW RenameFixtures.DSN_LoggedHours_List ()
+RETURNS List of TimeTrack.LoggedHours AS $LoggedHoursList
+FOLDER 'Flows'
+BEGIN
+  RETRIEVE $LoggedHoursList FROM TimeTrack.LoggedHours;
+  RETURN $LoggedHoursList;
+END;
+
+CREATE NANOFLOW RenameFixtures.ACT_LoggedHours_Client ($LoggedHours: TimeTrack.LoggedHours)
+FOLDER 'Flows'
+BEGIN
+  $NewLoggedHours = CREATE TimeTrack.LoggedHours (HoursWorked = $LoggedHours/HoursWorked);
+  $IsPositive = CALL NANOFLOW RenameFixtures.SUB_LoggedHours_Client (LoggedHours = $NewLoggedHours);
+  $IsProcessed = CALL JAVASCRIPT ACTION RenameFixtures.JSA_LoggedHours_Process (LoggedHours = $LoggedHours, EntityType = 'TimeTrack.LoggedHours', Obj = $LoggedHours);
+  SYNCHRONIZE $LoggedHours;
+  SHOW PAGE RenameFixtures.LoggedHours_Details (LoggedHours = $NewLoggedHours);
+END;
+
+-- F8: object, list, mapping, REST, split, metrics and call activities.
+CREATE MICROFLOW RenameFixtures.ACT_LoggedHours_Actions ($LoggedHours: TimeTrack.LoggedHours)
+FOLDER 'Flows'
+BEGIN
+  RETRIEVE $LoggedHoursList FROM TimeTrack.LoggedHours WHERE [HoursWorked > 0];
+  RETRIEVE $LoggedHoursTags FROM $LoggedHours/TimeTrack.LoggedHours_Tag;
+  $OtherLoggedHours = CREATE LIST OF TimeTrack.LoggedHours;
+  ADD $LoggedHours TO $OtherLoggedHours;
+  $AllLoggedHours = UNION $LoggedHoursList WITH $OtherLoggedHours;
+  $SharedLoggedHours = INTERSECT $LoggedHoursList WITH $OtherLoggedHours;
+  $TailLoggedHours = TAIL $LoggedHoursList;
+  $IsListed = CONTAINS $LoggedHours IN $LoggedHoursList;
+  $SameLists = EQUALS $LoggedHoursList AND $OtherLoggedHours;
+  $LoggedHoursCount = COUNT $AllLoggedHours;
+  IF RenameFixtures.RULE_LoggedHours_IsValid(LoggedHours = $LoggedHours) THEN
+    $LoggedHoursJson = EXPORT TO MAPPING RenameFixtures.EXM_LoggedHours ($LoggedHours);
+    $ImportedLoggedHours = IMPORT FROM MAPPING RenameFixtures.IMM_LoggedHours ($LoggedHoursJson);
+    $RestLoggedHours = CALL REST SERVICE POST 'https://example.com/hours' (
+      Body: MAPPING RenameFixtures.EXM_LoggedHours FROM $LoggedHours
+    ) RETURNS MAPPING RenameFixtures.IMM_LoggedHours AS TimeTrack.LoggedHours;
+    ROLLBACK $LoggedHours;
+  END IF;
+  SPLIT TYPE $LoggedHours
+    WHEN RenameFixtures.SpecialHours THEN
+      CAST $SpecialLoggedHours;
+      LOG INFO NODE 'RenameFixtures' 'special hours';
+    WHEN TimeTrack.LoggedHours THEN
+      LOG INFO NODE 'RenameFixtures' 'plain hours';
+    WHEN (empty) THEN
+      LOG INFO NODE 'RenameFixtures' 'no hours';
+  END SPLIT;
+  INCREMENT COUNTER 'fixtures.loggedhours' (Tags: ('state': getKey($LoggedHours/State)));
+  SET GAUGE 'fixtures.loggedhours.worked' TO $LoggedHours/HoursWorked;
+  $IsProcessed = CALL JAVA ACTION RenameFixtures.JA_LoggedHours_Process (LoggedHours = $LoggedHours, EntityType = 'TimeTrack.LoggedHours', Obj = $LoggedHours);
+END;
+
+-- T2: a parameter of the entity's type whose name differs only in case keeps its name.
+CREATE MICROFLOW RenameFixtures.SUB_LoggedHours_CaseVariant ($loggedHours: TimeTrack.LoggedHours)
+RETURNS Decimal AS $loggedHoursTotal
+FOLDER 'Flows'
+BEGIN
+  DECLARE $loggedHoursTotal Decimal = $loggedHours/HoursWorked;
+  RETURN $loggedHoursTotal;
+END;
+
+-- Data source, navigation and scheduled-event microflows.
+CREATE MICROFLOW RenameFixtures.DS_LoggedHours_New ()
+RETURNS TimeTrack.LoggedHours AS $NewLoggedHours
+FOLDER 'Flows'
+BEGIN
+  $NewLoggedHours = CREATE TimeTrack.LoggedHours (HoursWorked = 0);
+  RETURN $NewLoggedHours;
+END;
+
+CREATE MICROFLOW RenameFixtures.NAV_LoggedHours_Open ()
+FOLDER 'Flows'
+BEGIN
+  $NewLoggedHours = CREATE TimeTrack.LoggedHours (HoursWorked = 0);
+  SHOW PAGE RenameFixtures.LoggedHours_Details (LoggedHours = $NewLoggedHours);
+END;
+
+CREATE MICROFLOW RenameFixtures.SE_LoggedHours_Cleanup ()
+FOLDER 'Flows'
+BEGIN
+  RETRIEVE $EmptyLoggedHours FROM TimeTrack.LoggedHours WHERE [HoursWorked = 0];
+  DELETE $EmptyLoggedHours;
+END;
+
+-- F11: published REST service.
+CREATE MICROFLOW RenameFixtures.PRS_LoggedHours_GetById ($id: String)
+RETURNS TimeTrack.LoggedHours AS $FoundLoggedHours
+FOLDER 'Integration'
+BEGIN
+  RETRIEVE $LoggedHoursList FROM TimeTrack.LoggedHours WHERE [ProjectName = $id];
+  $FoundLoggedHours = HEAD $LoggedHoursList;
+  RETURN $FoundLoggedHours;
+END;
+
+CREATE MICROFLOW RenameFixtures.PRS_LoggedHours_Post ($LoggedHours: TimeTrack.LoggedHours)
+FOLDER 'Integration'
+BEGIN
+  COMMIT $LoggedHours;
+END;
+
+CREATE PUBLISHED REST SERVICE RenameFixtures.PRS_LoggedHours (
+  Path: 'rest/loggedhours/v1',
+  Version: '1.0.0',
+  Authentication: none
+)
+{
+  RESOURCE 'loggedhours' {
+    GET '{id}' MICROFLOW RenameFixtures.PRS_LoggedHours_GetById EXPORT MAPPING RenameFixtures.EXM_LoggedHours;
+    POST '' MICROFLOW RenameFixtures.PRS_LoggedHours_Post IMPORT MAPPING RenameFixtures.IMM_LoggedHours COMMIT No;
+  }
+};
+
+-- F12: published OData service.
+CREATE PUBLISHED ODATA SERVICE RenameFixtures.POS_LoggedHours (
+  path: 'odata/loggedhours/',
+  version: '1.0.0',
+  ODataVersion: OData4,
+  namespace: 'RenameFixtures.LoggedHours',
+  Authentication: none
+)
+{
+  publish entity TimeTrack.LoggedHours as 'LoggedHours' (
+    ReadMode: source,
+    InsertMode: not_supported,
+    UpdateMode: not_supported,
+    DeleteMode: not_supported
+  )
+  expose (
+    FixtureNumber as 'Id' (KEY, Filterable, Sortable),
+    HoursWorked (Filterable),
+    ProjectName (Filterable)
+  );
+};
+
+-- F13: view entity over the entity.
+CREATE VIEW ENTITY RenameFixtures.LoggedHoursView (
+  ProjectName: String(200),
+  TotalWorked: Decimal
+) AS (
+  select lh.ProjectName as ProjectName, sum(lh.HoursWorked) as TotalWorked
+  from TimeTrack.LoggedHours as lh
+  group by lh.ProjectName
+);
+
+-- F15: consumed REST service; its name must stay.
+CREATE CONSUMED REST SERVICE RenameFixtures.CRS_LoggedHours (
+  BaseUrl: 'https://example.com/api',
+  Authentication: NONE
+)
+{
+  OPERATION GetLoggedHours (
+    Method: GET,
+    Path: '/hours/{id}',
+    Parameters: ($id: String),
+    Response: MAPPING TimeTrack.LoggedHours {
+      ProjectName = projectName,
+      FixtureCode = code
+    }
+  )
+};
+
+-- F17: scheduled event; its name must stay.
+CREATE SCHEDULED EVENT RenameFixtures.SE_LoggedHours (
+  Microflow: RenameFixtures.SE_LoggedHours_Cleanup,
+  Repeat: Daily,
+  HourOfDay: 3,
+  MinuteOfHour: 0
+);
+
+-- F14: snippet with an entity parameter.
+CREATE SNIPPET RenameFixtures.SNP_LoggedHours FOLDER 'Pages'
+  ( Params: ( $LoggedHours: TimeTrack.LoggedHours ) )
+{
+  dataview dvSnippet (DataSource: $LoggedHours) {
+    dynamictext dtHours (Content: 'Hours: {1}', ContentParams: ({1} = HoursWorked))
+    listview lvTags (DataSource: $currentObject/TimeTrack.LoggedHours_Tag) {
+      dynamictext dtTag (Content: '{1}', ContentParams: ({1} = Name))
+    }
+  }
+};
+
+-- F14: page with the entity as parameter, inputs, conditions, snippet call and actions.
+CREATE PAGE RenameFixtures.LoggedHours_Details FOLDER 'Pages' (
+  Title: 'Logged hours',
+  Layout: Atlas_Core.Atlas_Default,
+  Params: ( $LoggedHours: TimeTrack.LoggedHours )
+)
+{
+  dataview dvLoggedHours (DataSource: $LoggedHours) {
+    textbox tbHours (Label: 'Hours', Attribute: HoursWorked, Editable: $currentObject/FixtureApproved = false)
+    textarea taProject (Label: 'Project', Attribute: ProjectName, Visible: $currentObject/HoursWorked > 0)
+    checkbox cbApproved (Label: 'Approved', Attribute: FixtureApproved)
+    datepicker dpApprovedOn (Label: 'Approved on', Attribute: FixtureApprovedOn)
+    snippetcall scLoggedHours (Snippet: RenameFixtures.SNP_LoggedHours, Params: (LoggedHours = $LoggedHours))
+    footer {
+      actionbutton btnSave (Caption: 'Save', Action: SAVE CHANGES, ButtonStyle: Primary)
+      actionbutton btnRun (Caption: 'Run', Action: CALL MICROFLOW RenameFixtures.ACT_LoggedHours_Actions(LoggedHours = $currentObject))
+      actionbutton btnClient (Caption: 'Client', Action: CALL NANOFLOW RenameFixtures.ACT_LoggedHours_Client(LoggedHours = $currentObject))
+      actionbutton btnDelete (Caption: 'Delete', Action: DELETE)
+    }
+  }
+};
+
+-- F16: menu document and layout pointing to fixture pages and flows; their names must stay.
+CREATE MENU RenameFixtures.MENU_LoggedHours FOLDER 'Navigation' {
+  menu item 'Open' ( OnClick: call microflow RenameFixtures.NAV_LoggedHours_Open )
+  menu item 'Widgets' ( OnClick: show page RenameFixtures.LoggedHours_Widgets )
+};
+
+CREATE LAYOUT RenameFixtures.LAY_LoggedHours (
+  layouttype: 'Responsive',
+  class: 'layout-atlas layout-atlas-responsive-topbar'
+) {
+  SCROLLCONTAINER layoutContainer {
+    REGION top (Size: 60, SizeMode: 'Fixed', Class: 'region-topbar') {
+      SIMPLEMENUBAR menuLoggedHours (Menu: RenameFixtures.MENU_LoggedHours)
+      ACTIONBUTTON btnOpenLoggedHours (Caption: 'Hours', Action: CALL MICROFLOW RenameFixtures.NAV_LoggedHours_Open)
+    }
+    REGION center (Class: 'region-content') {
+      PLACEHOLDER Main
+    }
+  }
+};
+
+-- F14: page with a page variable and data sources: database (grid and list view), selection,
+-- association, nanoflow and microflow; create object action.
+CREATE PAGE RenameFixtures.LoggedHours_Widgets FOLDER 'Pages' (
+  Title: 'Logged hours widgets',
+  Layout: RenameFixtures.LAY_LoggedHours,
+  Variables: ( $ShowLoggedHours: Boolean = true )
+)
+{
+  datagrid dgLoggedHours (DataSource: DATABASE TimeTrack.LoggedHours WHERE [HoursWorked > 0] SORT BY HoursWorked DESC, Selection: Single) {
+    column (Attribute: HoursWorked, Caption: 'Hours')
+    column (Attribute: ProjectName, Caption: 'Project')
+  }
+  dataview dvSelected (DataSource: SELECTION dgLoggedHours) {
+    dynamictext dtSelected (Content: '{1}', ContentParams: ({1} = ProjectName))
+    dataview dvProject (DataSource: $currentObject/TimeTrack.LoggedHours_Project) {
+      dynamictext dtProject (Content: 'Project')
+    }
+  }
+  listview lvDatabase (DataSource: DATABASE TimeTrack.LoggedHours WHERE [FixtureApproved = true()], Visible: $ShowLoggedHours) {
+    dynamictext dtDatabase (Content: '{1}', ContentParams: ({1} = HoursWorked))
+  }
+  listview lvNanoflow (DataSource: nanoflow RenameFixtures.DSN_LoggedHours_List) {
+    dynamictext dtNanoflow (Content: '{1}', ContentParams: ({1} = ProjectName))
+  }
+  dataview dvMicroflow (DataSource: MICROFLOW RenameFixtures.DS_LoggedHours_New) {
+    textbox tbMicroflow (Label: 'Hours', Attribute: HoursWorked)
+  }
+  actionbutton btnCreate (Caption: 'New', Action: CREATE OBJECT TimeTrack.LoggedHours THEN SHOW PAGE RenameFixtures.LoggedHours_Details)
+};
+
+-- Access for the module role, as Production security requires for flows and pages used from pages and navigation.
+GRANT EXECUTE ON MICROFLOW RenameFixtures.ACT_LoggedHours_Actions TO RenameFixtures.User;
+GRANT EXECUTE ON MICROFLOW RenameFixtures.DS_LoggedHours_New TO RenameFixtures.User;
+GRANT EXECUTE ON MICROFLOW RenameFixtures.NAV_LoggedHours_Open TO RenameFixtures.User;
+GRANT EXECUTE ON NANOFLOW RenameFixtures.ACT_LoggedHours_Client TO RenameFixtures.User;
+GRANT EXECUTE ON NANOFLOW RenameFixtures.DSN_LoggedHours_List TO RenameFixtures.User;
+GRANT VIEW ON PAGE RenameFixtures.LoggedHours_Details TO RenameFixtures.User;
+GRANT VIEW ON PAGE RenameFixtures.LoggedHours_Widgets TO RenameFixtures.User;

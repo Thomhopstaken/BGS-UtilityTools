@@ -1,0 +1,73 @@
+mdl 1;
+-- Rename fixtures, part 5: database connection (F24), business event service (F25) and the follow-ups of S3 and S4.
+-- Needs S1-S5 (testplan/04). Kept: DBC_LoggedHours, BES_LoggedHours, SUB_LoggedHours_Remote and the event entities.
+
+-- F24: database connection whose query returns TimeTrack.LoggedHours. BYOD: no JDBC driver needed to build.
+CREATE CONSTANT RenameFixtures.DBC_Url (Type: String, DefaultValue: 'jdbc:postgresql://localhost:5432/hours');
+CREATE CONSTANT RenameFixtures.DBC_User (Type: String, DefaultValue: 'reader');
+CREATE CONSTANT RenameFixtures.DBC_Password (Type: String, DefaultValue: '');
+
+CREATE DATABASE CONNECTION RenameFixtures.DBC_LoggedHours FOLDER 'Integration' (
+  Type: 'BYOD',
+  ConnectionString: @RenameFixtures.DBC_Url,
+  Username: @RenameFixtures.DBC_User,
+  Password: @RenameFixtures.DBC_Password
+) {
+  QUERY GetLoggedHours (
+    Sql: $$SELECT hours, project FROM hours WHERE project = {project}$$,
+    Parameters: ( project: String DEFAULT 'x' ),
+    Returns: TimeTrack.LoggedHours,
+    Map: ( HoursWorked = hours, ProjectName = project )
+  )
+};
+
+-- Execute database query: $DatabaseLoggedHours (list of the entity) is renamed.
+CREATE MICROFLOW RenameFixtures.SUB_LoggedHours_Database ($LoggedHours: TimeTrack.LoggedHours)
+FOLDER 'Integration'
+BEGIN
+  $DatabaseLoggedHours = EXECUTE DATABASE QUERY RenameFixtures.DBC_LoggedHours.GetLoggedHours (project = $LoggedHours/ProjectName);
+END;
+
+-- F25: an in-app business event; the handler uses the entity, so it is renamed and the service must follow.
+CREATE ENTITY RenameFixtures.PBE_LoggedHoursChanged EXTENDS BusinessEvents.PublishedBusinessEvent (
+  ProjectName: String(200),
+  HoursWorked: Decimal
+);
+
+CREATE ENTITY RenameFixtures.CBE_LoggedHoursChanged EXTENDS BusinessEvents.ConsumedBusinessEvent (
+  ProjectName: String(200),
+  HoursWorked: Decimal
+);
+
+CREATE MICROFLOW RenameFixtures.BEH_LoggedHours_Changed ($Event: RenameFixtures.CBE_LoggedHoursChanged)
+FOLDER 'Integration'
+BEGIN
+  RETRIEVE $ChangedLoggedHours FROM TimeTrack.LoggedHours WHERE [ProjectName = $Event/ProjectName];
+END;
+
+CREATE BUSINESS EVENT SERVICE RenameFixtures.BES_LoggedHours
+(
+  ServiceName: 'LoggedHoursEvents',
+  EventNamePrefix: ''
+)
+{
+  MESSAGE LoggedHoursChanged (ProjectName: String(200), HoursWorked: Decimal) {
+    PUBLISH (Entity: RenameFixtures.PBE_LoggedHoursChanged);
+    SUBSCRIBE (Entity: RenameFixtures.CBE_LoggedHoursChanged, Microflow: RenameFixtures.BEH_LoggedHours_Changed);
+  };
+};
+
+-- S3: web service call with an argument from the entity.
+CREATE MICROFLOW RenameFixtures.SUB_LoggedHours_WebService ($LoggedHours: TimeTrack.LoggedHours)
+FOLDER 'Integration'
+BEGIN
+  CALL WEB SERVICE RenameFixtures.Consumed_web_service
+    OPERATION PRS_LoggedHours_GetById (id = $LoggedHours/ProjectName);
+END;
+
+-- S4: the external entity RenameFixtures.LoggedHours has the entity's name but is another entity. Nothing here is renamed.
+CREATE MICROFLOW RenameFixtures.SUB_LoggedHours_Remote ($LoggedHoursRemote: RenameFixtures.LoggedHours)
+FOLDER 'Integration'
+BEGIN
+  RETRIEVE $RemoteLoggedHours FROM RenameFixtures.LoggedHours;
+END;

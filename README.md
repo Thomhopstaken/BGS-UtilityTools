@@ -74,6 +74,32 @@ Finds where a CSS class is used. It never changes your app.
 - Marketplace modules and System are never changed.
 - Read the run log afterwards. **Check yourself** lists what the tool can't update: Java and JavaScript code, navigation, App Settings, constant values in configurations, and so on.
 
+## Testing
+
+Run `npm run build` first. It also copies the extension to the app that `appDir` in `build-extension.mjs` names.
+
+| Command                 | What it tests                                                                                                                                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`              | Unit tests. No Studio Pro needed.                                                                                                                                                                              |
+| `npm run test:frontend` | The three panes in a running Studio Pro. Renames nothing. One pane only: `npm run test:frontend -- NameChanger`.                                                                                               |
+| `npm run test:rename`   | Real renames with the NameChanger and PreFixer, in a fresh copy of the app in `%TEMP%\bgs-app`. The app itself is only read. Afterwards, Mendix's own tools check the saved copy for errors and leftover old names. |
+
+**Front-end tests:**
+
+1. Close every Studio Pro window, because Studio Pro opens the debugging port only on its first start.
+2. Start Studio Pro from PowerShell, with your app:
+
+   ```powershell
+   & "C:\Program Files\Mendix\11.12.4\modeler\studiopro.exe" "C:\path\to\App.mpr" --enable-extension-development --webview-remote-debugging
+   ```
+
+3. Open the three panes from **Extensions ▸ BGS-UtilityTools**.
+4. Run the tests.
+
+After another build, restart Studio Pro: an open pane keeps running the old build. `BGS_TEST_CLASS` sets the class the ClassSearcher tests search for (default `card`), and `BGS_DEBUG_PORT` the port (default 8910).
+
+**Rename tests:** they start their own Studio Pro, open the panes and answer its questions. Leave that window alone, and open a pane only when the output asks for it. Other Studio Pro windows can stay open. What gets renamed is set in `src/FrontendTests/Rename/cases.ts`; another app needs its own names there. `BGS_RENAME_PORT` sets the port (default 8920). The copy stays until the next run, so you can open it.
+
 ## Credits
 
 Made by Thom Hopstaken · Blue Green Solutions.

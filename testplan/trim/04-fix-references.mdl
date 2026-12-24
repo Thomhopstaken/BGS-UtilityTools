@@ -1,0 +1,102 @@
+mdl 1;
+-- Fixes what the dropped modules left broken in the kept modules.
+
+-- PRS_BlueTracks: parking and availability are gone, so their REST resources and flows go too.
+ALTER PUBLISHED REST SERVICE PRS_BlueTracks.BlueTracks DROP RESOURCE 'Parking';
+ALTER PUBLISHED REST SERVICE PRS_BlueTracks.BlueTracks DROP RESOURCE 'Availability';
+DROP MICROFLOW PRS_BlueTracks.PRS_Locations_GetAvailableSpaces;
+DROP MICROFLOW PRS_BlueTracks.PRS_ScannableCredential_GetScannableCredential;
+DROP MICROFLOW PRS_BlueTracks.PRS_ParkingClaim_GetMyCurrentSpace;
+DROP MICROFLOW PRS_BlueTracks.PRS_ParkingClaim_ReserveSpace;
+DROP MICROFLOW PRS_BlueTracks.PRS_ParkingClaim_ClaimSpace;
+DROP MICROFLOW PRS_BlueTracks.PRS_ParkingClaim_ExtendSpaceClaim;
+DROP MICROFLOW PRS_BlueTracks.PRS_ParkingClaim_ExitSpace;
+DROP MICROFLOW PRS_BlueTracks.PRS_ParkingClaim_GetMarkAsInvalid;
+DROP MICROFLOW PRS_BlueTracks.PRS_ParkingHistory_GetParkingHistory;
+DROP MICROFLOW PRS_BlueTracks.PRS_RESTAvailabilityPageHelper_GET;
+DROP MICROFLOW PRS_BlueTracks.PRS_AvailabilityList_Post;
+DROP MICROFLOW PRS_BlueTracks.PRS_Availability_Get;
+DROP MICROFLOW PRS_BlueTracks.OPR_ParkingSpace_Create;
+DROP MICROFLOW PRS_BlueTracks.SUB_Location_Create;
+DROP MICROFLOW PRS_BlueTracks.DSL_AvailabilityList_API;
+DROP MICROFLOW PRS_BlueTracks.DSL_AvailabilityList_UserName;
+DROP MICROFLOW PRS_BlueTracks.OPR_AvailabilityList_GetRestAvailabilityList;
+
+-- Google distance (CRS_GoogleAPI): the input is taken as valid and no distance is looked up.
+ALTER MICROFLOW TravelTrack.ACT_Trip_Save {
+  REPLACE $DistanceErrorMessageHelper WITH BEGIN
+    $DistanceErrorMessageHelper = create Core.ErrorMessageHelper (Valid = true);
+  END;
+};
+ALTER MICROFLOW PRS_BlueTracks.OPR_Trip_Save {
+  REPLACE $DistanceErrorMessageHelper WITH BEGIN
+    $DistanceErrorMessageHelper = create Core.ErrorMessageHelper (Valid = true);
+  END;
+};
+ALTER MICROFLOW TravelTrack.ACT_Trip_Distance {
+  REPLACE $DistanceErrorMessageHelper WITH BEGIN
+    $DistanceErrorMessageHelper = create Core.ErrorMessageHelper (Valid = true);
+  END;
+  REPLACE $Distance WITH BEGIN
+    declare $Distance Decimal = empty;
+  END;
+};
+ALTER MICROFLOW PRS_BlueTracks.PRS_Trip_Distance {
+  REPLACE $Distance WITH BEGIN
+    declare $Distance Decimal = empty;
+  END;
+};
+
+-- Availability: the update after saving logged hours goes. The excluded OPR_Week_loggedHours_Availability is left as it is.
+ALTER MICROFLOW TimeTrack.IVK_LoggedHours_Save {
+  DROP commit $AvailabilityList_ToCommit;
+  DROP $AvailabilityList_ToCommit;
+};
+ALTER MICROFLOW TimeTrack.OPR_LoggedHours_Submit {
+  DROP commit $AvailabilityList_ToCommit;
+  DROP $AvailabilityList_ToCommit;
+};
+ALTER MICROFLOW PRS_BlueTracks.OPR_LoggedHoursList_Save {
+  DROP commit $AvailabilityList_ToCommit;
+  DROP $AvailabilityList_ToCommit;
+};
+ALTER MICROFLOW PRS_BlueTracks.OPR_LoggedHoursList_Submit {
+  DROP commit $AvailabilityList_ToCommit;
+  DROP $AvailabilityList_ToCommit;
+};
+DROP MICROFLOW TimeTrack.OPR_Availability_UpdateOnLoggedHours;
+-- The images came from Availability's image collection.
+CREATE OR MODIFY ENUMERATION TimeTrack.ENUM_AvailabilityLocation (
+  Home 'Home',
+  Office 'Office',
+  Client 'Client',
+  TBD 'TBD',
+  Vacation 'Vacation'
+) FOLDER '_Resources';
+
+-- Google Drive (CRS_GoogleDrive).
+ALTER PAGE Invoicing.Invoice_Overview { DROP actionButton6; };
+DROP MICROFLOW Invoicing.ACT_Invoice_UploadToDrive;
+DROP MICROFLOW Invoicing.OPR_InvoicePDF_UploadToDrive;
+ALTER SNIPPET Project.SNP_File_FolderDetails { DROP actionButton3; };
+ALTER PAGE Project.Project_Details { DROP actionButton3; };
+DROP MICROFLOW Project.ACT_Drive_GetFoldersInFolder_LoadPage;
+DROP MICROFLOW Project.ACT_Project_SelectDriveFolder;
+DROP MICROFLOW Project.OPR_Drive_CreatetFoldersFiles;
+DROP MICROFLOW Project.OPR_Files_CreateFolderFiles;
+DROP PAGE Project.Drive_Overview;
+
+-- Core: links to SlackBot, parking, availability and maintenance.
+ALTER PAGE Core.Administration_Tracks { DROP container9, container10; };
+ALTER PAGE Core.Card_Overview { DROP actionButton1; };
+ALTER PAGE Core.Home_Mobile { DROP container7, container10; };
+-- A tab page can't be dropped with ALTER; its content goes and the empty 'Availability' tab stays.
+ALTER PAGE Core.Masterdata_Tracks_FuncAdmin { DROP actionButton1, layoutGrid4; };
+ALTER MICROFLOW Core.NAV_TechAdmin_Homepage {
+  REPLACE show page Maintenance.Maintenance_Overview WITH BEGIN
+    show page Core.Administration_Tracks;
+  END;
+};
+
+-- SlackBot's constant in the 'Xavier' configuration.
+ALTER SETTINGS DROP CONSTANT @SlackBot.ChannelId_Development IN CONFIGURATION 'Xavier';

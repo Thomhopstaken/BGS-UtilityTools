@@ -1,0 +1,9 @@
+﻿mdl 1;
+-- Removed modules (lead's decision, testplan/02).
+DROP MODULE CRS_GoogleAPI;
+DROP MODULE CRS_GoogleDrive;
+DROP MODULE Maintenance;
+DROP MODULE SlackBot;
+DROP MODULE Availability;
+DROP MODULE NativeMobileResources;
+DROP MODULE WebActions;

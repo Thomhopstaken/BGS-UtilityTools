@@ -1,0 +1,10 @@
+mdl 1;
+-- Menu items that open removed pages or flows. Later items first, so the @n addresses stay valid.
+ALTER NAVIGATION Responsive {
+  DROP 'Availability', 'Maintenance' > 'Tracks'
+};
+ALTER NAVIGATION Phone {
+  DROP ''@5, ''@2
+};
+-- A second Upload to Drive button on the invoice overview.
+ALTER PAGE Invoicing.Invoice_Overview { DROP actionButton7; };

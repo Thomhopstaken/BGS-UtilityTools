@@ -1,0 +1,44 @@
+mdl 1;
+-- Rename fixtures, part 1: the module and what changes on TimeTrack.LoggedHours (F19–F23).
+-- Every fixture uses TimeTrack.LoggedHours, the entity the rename test renames (src/FrontendTests/Rename/cases.ts).
+
+CREATE MODULE IF NOT EXISTS RenameFixtures;
+CREATE MODULE ROLE RenameFixtures.User DESCRIPTION 'Rename fixtures';
+
+-- Target of the reference set associations (F23).
+CREATE PERSISTENT ENTITY RenameFixtures.Tag (
+  Name: String(100)
+);
+
+-- F19: a specialization of the renamed entity.
+CREATE PERSISTENT ENTITY RenameFixtures.SpecialHours EXTENDS TimeTrack.LoggedHours (
+  Note: String(200)
+);
+
+-- F20: the calculated attribute's microflow; named after the entity, so it is renamed.
+CREATE MICROFLOW RenameFixtures.CAL_LoggedHours_Total ($LoggedHours: TimeTrack.LoggedHours)
+RETURNS Decimal AS $Total
+FOLDER 'Domain'
+BEGIN
+  RETURN $LoggedHours/HoursWorked * 2;
+END;
+
+-- F20, F21: new attributes on the renamed entity. Defaults keep existing objects valid.
+ALTER ENTITY TimeTrack.LoggedHours ADD ATTRIBUTE IF NOT EXISTS FixtureTotal: Decimal CALCULATED BY RenameFixtures.CAL_LoggedHours_Total;
+ALTER ENTITY TimeTrack.LoggedHours ADD ATTRIBUTE IF NOT EXISTS FixtureNumber: AutoNumber DEFAULT 1 UNIQUE ERROR MESSAGE 'The number must be unique';
+ALTER ENTITY TimeTrack.LoggedHours ADD ATTRIBUTE IF NOT EXISTS FixtureFile: Binary;
+ALTER ENTITY TimeTrack.LoggedHours ADD ATTRIBUTE IF NOT EXISTS FixtureSecret: HashedString;
+ALTER ENTITY TimeTrack.LoggedHours ADD ATTRIBUTE IF NOT EXISTS FixtureApproved: Boolean DEFAULT false;
+ALTER ENTITY TimeTrack.LoggedHours ADD ATTRIBUTE IF NOT EXISTS FixtureApprovedOn: DateTime;
+ALTER ENTITY TimeTrack.LoggedHours ADD ATTRIBUTE IF NOT EXISTS FixtureCode: String(20) DEFAULT 'A1' NOT NULL ERROR MESSAGE 'A code is required';
+ALTER ENTITY TimeTrack.LoggedHours ADD ATTRIBUTE IF NOT EXISTS FixtureScore: Integer DEFAULT 0;
+
+-- F22: validation rules and an index.
+CREATE REGULAR EXPRESSION RenameFixtures.RX_Code ( Expression: '^[A-Z][0-9]$' );
+CREATE VALIDATION RULE FOR TimeTrack.LoggedHours.FixtureCode REGEX RenameFixtures.RX_Code ERROR MESSAGE 'A letter and a digit';
+CREATE VALIDATION RULE FOR TimeTrack.LoggedHours.FixtureScore RANGE FROM 0 TO 100 ERROR MESSAGE 'Between 0 and 100';
+ALTER ENTITY TimeTrack.LoggedHours ADD INDEX ON (FixtureCode, FixtureScore);
+
+-- F23: reference sets from and to the renamed entity. LoggedHours_Tag is renamed with the entity; Tag_LoggedHours is not.
+CREATE ASSOCIATION TimeTrack.LoggedHours_Tag FROM TimeTrack.LoggedHours TO RenameFixtures.Tag TYPE ReferenceSet OWNER Default;
+CREATE ASSOCIATION RenameFixtures.Tag_LoggedHours FROM RenameFixtures.Tag TO TimeTrack.LoggedHours TYPE ReferenceSet OWNER Default;

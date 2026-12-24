@@ -71,9 +71,38 @@ Studio Pro
 | `npm run build`     | `tsc --noEmit`, then esbuild (`build-extension.mjs`). Copies the manifest to `dist/` and the build to `<appDir>/extensions/BGS-UtilityTools` (`build.helpers.mjs`). |
 | `npm run build:dev` | Same, in watch mode.                                                                                                                                                |
 | `npm test`          | Vitest unit tests (`src/UnitTests/**`, node environment). Plain-object fakes and builders; Studio Pro is never loaded.                                              |
+| `npm run test:frontend` | Front-end tests (`src/FrontendTests/**/*.frontend.ts`, `vitest.frontend.config.ts`): the three panes in a Studio Pro the setup starts on a copy of the app. Rename nothing. One pane: `npm run test:frontend -- NameChanger`. |
+| `npm run test:rename`   | Rename tests (`src/FrontendTests/**/*.rename.ts`, `vitest.rename.config.ts`): real renames in a fresh copy of the app, checked afterwards with `mx.exe`.                                  |
 
 - `.html`, `.css` and `.svg` are imported as plain strings (esbuild `text` loader) and injected at runtime.
-- **Real testing needs Studio Pro.** `.vscode/launch.json` starts it with `--enable-extension-development --enable-web-extensions` and attaches the debugger to the WebView.
+- Each build empties `dist/BGS-UtilityTools` first (`cleanOutDirPlugin`), so no stale chunks are deployed.
+- `.vscode/launch.json` starts Studio Pro with `--enable-extension-development --enable-web-extensions` and attaches the debugger to the WebView.
+- Test code is never bundled: esbuild only follows the four entry points.
+
+### Front-end tests (`src/FrontendTests/`)
+
+Each pane is its own WebView2 page. Studio Pro opens a Chrome DevTools Protocol port with the undocumented `--webview-remote-debugging` (`--webview-remote-debugging-port=` sets it). The tests connect to it with their own small client over Node's built-in WebSocket; no Playwright or other dependency. Both suites start Studio Pro the same way: close all Studio Pro windows, run `npm run build`, keep the desktop unlocked.
+
+- **Setup** (`support/frontendSetup.ts`, vitest `globalSetup`): once for all `*.frontend.ts` files. Checks that port 8910 is free, copies the app to `%TEMP%\bgs-fe` (as the rename tests do, below), starts its Studio Pro version with its own WebView2 folder `%TEMP%\bgs-few`, and closes it at the end (ends the process when it doesn't close). The test files get that Studio Pro through `support/startedStudio.ts` (vitest `provide`/`inject` of its process id).
+- **Opening a pane** (`support/openPane.ts`): `openStudioPane` chooses it in **Extensions ▸ BGS-UtilityTools** and waits up to 5 minutes for it, asking to open it by hand when the menu can't be used; shared with the rename tests. `openPane` also runs the old build check.
+- **Finding a pane** (`support/findPane.ts`): every page whose URL has `/component/extension/BGS-UtilityTools/` and that holds the pane's marker element (`#renameForm`, `#prefixForm`, …).
+- **Using it like a user** (`support/PaneDriver.ts`): real mouse and keyboard input. `Emulation.setFocusEmulationEnabled` makes typing work with Studio Pro in the background. A `<select>` is set through its value plus `input`/`change` events, because its list is drawn outside the page.
+- **Old build check** (`support/loadedBuild.ts`): an open pane keeps running the build it was opened with. The pane's script (`Debugger.getScriptSource`) is compared with `dist`; another build stops the run with "restart Studio Pro". With the setup this only catches a build made during a run.
+- **Never renaming:** the drivers' `submitRefused()` runs the pane's own validation first and doesn't click when a rename would be accepted. `NameChanger/`, `PreFixer/` and `ClassSearcher/` each hold a driver and a test file.
+- Settings: `BGS_DEBUG_PORT` (8910), `BGS_TEST_CLASS` (the class the ClassSearcher searches, `card`).
+- Output (`vitest.frontend.config.ts`): only warnings and `studio pro:` progress lines, not the pane logs. A run takes about 2.5 minutes.
+
+### Rename tests (`src/FrontendTests/Rename/`)
+
+One test file whose tests follow each other: NameChanger (answer No, then rename), PreFixer (rename a prefix, remove one), then checks on the saved app.
+
+- **Copy** (`../support/testApp.ts`, shared): the app named by `appDir` in `build-extension.mjs` (read as text) is copied to `%TEMP%\bgs-app` without `.git`, `.mendix-cache`, `deployment`, `extensions` and lock files; the build goes into its `extensions`. The app itself is only read. The copy stays until the next run.
+- **Studio Pro** (`../support/StudioPro.ts`, shared): started by the test, from the version the `.mpr` was saved with, on port 8920 (`BGS_RENAME_PORT`), with its own WebView2 folder (`WEBVIEW2_USER_DATA_FOLDER` = `%TEMP%\bgs-web`), so it runs beside open windows of the same version. Only this Studio Pro is ever told to rename.
+- **Windows** (`../support/studioWindows.ps1`, shared): Windows UI Automation from PowerShell, no focus needed. It opens a pane through **Extensions ▸ BGS-UtilityTools**, answers the confirmation by the text only that confirmation holds, and closes Studio Pro, saying yes to a question about saving. When the menu can't be used, the output asks to open the pane by hand.
+- **A run** (`support/RenameRun.ts`): clicks the rename button, answers, waits for the pane's `confirmation given/declined` log and for the button to be enabled, then reads the outcome and the run log rows.
+- **Checks** (`support/mendixTools.ts`, `support/appContents.ts`): `mx check` (no new errors other than `KNOWN_ERRORS` in `cases.ts`), `mx dump-mpr` before and after, compared by `$ID`: the new document names are exactly those in the run logs, no own document still holds an old qualified name, entities other than the renamed one are kept, no flow keeps an old prefix (excluded documents included), Marketplace units are unchanged (hash per unit).
+- **Cases** (`cases.ts`): `TimeTrack.LoggedHours` → `TimeEntry`, `ACT_` → `ACN_`, removing `GET_`; chosen for ExtensionTesting-main so that no document template or navigation uses them. Another app needs its own.
+- The setup takes about 2 minutes, a run about 5. Tests that fail because of a bug in `TODO.md` are `it.fails`, with that heading in a comment; remove the mark with the fix.
 
 ---
 
@@ -223,6 +252,8 @@ Checked and not relevant (no entity references): image and icon collections, reg
 - **API cost (lead's timings):** `loadAll` ~0.5 s per call regardless of units, `save` ~0.11 s per unit, `resolve` and `getUnitsInfo` a few ms. Fewer calls matter more than fewer units.
 - **Clicking a run log row works:** `editDocument` accepts the unit `$ID`.
 - **A changed message definition breaks its mappings,** and updating them in Studio Pro clears them.
+- **Tested from a script (rename tests, 2026-12-17):** the confirmation of `ui.messageBoxes.ask` is a WPF window titled "Warning"; its Yes/No buttons have no name, their label is a text inside. API renames are on disk after closing Studio Pro, without a question about saving. `WEBVIEW2_USER_DATA_FOLDER` is respected.
+- **The tree is stale across tools too:** a PreFixer run after a NameChanger run in the same session plans with the old names; the guard in `DocumentRenamer` leaves those documents as they are and reports them as failed (`TODO.md`). The tree most likely leaves out documents that are excluded from the project, so the PreFixer misses them; they must be renamed too (lead, 2026-12-18; `TODO.md`).
 - **`@Module.Name` is always a constant call** (lead, 2026-11-20). Constants work this way in microflow and page expressions, domain-model expressions and XPath, and dataset OQL.
 
 **Limitations:**
@@ -302,7 +333,9 @@ Marked `UNVERIFIED:` in the code, and to be confirmed in Studio Pro.
 build-extension.mjs        esbuild entry points and deploy target (appDir)
 build.helpers.mjs          esbuild config, copy-manifest and copy-to-app plugins
 vitest.config.ts           unit test config
-ToDo.md                    roadmap
+vitest.frontend.config.ts  front-end test config (§3)
+vitest.rename.config.ts    rename test config (§3)
+TODO.md                    bugs and decisions to pick up later
 src/manifest.json          main script and UI entry points (namechangerpane, prefixerpane, classsearcherpane)
 src/main.ts                panes, Extensions menu, domain model context menus
 src/global.d.ts            .html/.css/.svg imports as strings
@@ -363,6 +396,11 @@ src/NameChanger/
                            message definitions, datasets, view entity sources, Java/JS actions, published services
     refresh/               RefreshUpdater (extra save of pages and snippets)
     shared/                variableRewrite, urlPlaceholders, renameDocument
+src/FrontendTests/         §3: tests in a Studio Pro the tests start
+  support/                 DevtoolsSession (CDP client), findPane, PaneDriver, loadedBuild, openPane, settings, waitUntil,
+                           frontendSetup, startedStudio; shared with Rename/: testApp, StudioPro, studioWindows.ps1
+  NameChanger/, PreFixer/, ClassSearcher/   a driver and a *.frontend.ts per pane
+  Rename/                  Rename.rename.ts, cases.ts; support/: mendixTools, appContents, expectations, RenameRun
 src/UnitTests/             mirrors src/; shared/helpers/ holds the generic fakes, NameChanger/helpers/ the
                            entity context, builders and FakeMessaging, PreFixer/helpers/ the tree and model fakes,
                            ClassSearcher/helpers/ the builders for elements with a Class field

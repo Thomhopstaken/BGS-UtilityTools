@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && node build-extension.mjs",
     "build:dev": "tsc --noEmit && node build-extension.mjs --watch",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:frontend": "vitest run --config vitest.frontend.config.ts",
+    "test:rename": "vitest run --config vitest.rename.config.ts"
   },
   "dependencies": {
     "@mendix/extensions-api": "^0.11.2-mendix.11.12.2"
