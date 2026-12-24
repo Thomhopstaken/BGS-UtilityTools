@@ -2,9 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DevtoolsSession } from "../support/DevtoolsSession";
 import { type Build, openPane, UNKNOWN_BUILD } from "../support/openPane";
 import { readSettings } from "../support/settings";
+import { startedStudio } from "../support/startedStudio";
 import { CLASS_SEARCHER_MARKER, ClassSearcherDriver } from "./ClassSearcherDriver";
 
-// Runs in the ClassSearcher pane of an open Studio Pro; how to start it is in vitest.frontend.config.ts.
+// Runs in the ClassSearcher pane of the Studio Pro that support/frontendSetup.ts starts on a copy of the test app.
 // Read-only. The app differs per user, so these check that the results agree with each other, not exact counts.
 const { port, className } = readSettings(process.env);
 const UNKNOWN_CLASS = "zz-bgs-no-such-class";
@@ -14,7 +15,7 @@ let pane: ClassSearcherDriver;
 let build: Build;
 
 beforeAll(async () => {
-  ({ session, build } = await openPane("ClassSearcher", CLASS_SEARCHER_MARKER, "classsearcherpane.js", port));
+  ({ session, build } = await openPane("ClassSearcher", CLASS_SEARCHER_MARKER, "classsearcherpane.js", port, startedStudio()));
   pane = new ClassSearcherDriver(session);
   await pane.prepare();
 });

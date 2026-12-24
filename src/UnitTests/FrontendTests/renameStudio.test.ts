@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RenameRun } from "../../FrontendTests/Rename/support/RenameRun";
-import { checkPortFree, StudioPro } from "../../FrontendTests/Rename/support/StudioPro";
+import { checkPortFree, StudioPro } from "../../FrontendTests/support/StudioPro";
 
 // The script that uses the real windows is tried by hand; these tests cover what is asked of it.
 function studioWith(...answers: object[]) {

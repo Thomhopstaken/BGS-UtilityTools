@@ -2,9 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DevtoolsSession } from "../support/DevtoolsSession";
 import { type Build, openPane, UNKNOWN_BUILD } from "../support/openPane";
 import { readSettings } from "../support/settings";
+import { startedStudio } from "../support/startedStudio";
 import { NAME_CHANGER_MARKER, NameChangerDriver, type Option } from "./NameChangerDriver";
 
-// Runs in the NameChanger pane of an open Studio Pro; how to start it is in vitest.frontend.config.ts.
+// Runs in the NameChanger pane of the Studio Pro that support/frontendSetup.ts starts on a copy of the test app.
 // Renames nothing: only input that the pane must refuse is submitted.
 const { port } = readSettings(process.env);
 const NO_ERRORS = { module: "", entity: "", name: "" };
@@ -15,7 +16,7 @@ let build: Build;
 let modules: readonly Option[];
 
 beforeAll(async () => {
-  ({ session, build } = await openPane("NameChanger", NAME_CHANGER_MARKER, "namechangerpane.js", port));
+  ({ session, build } = await openPane("NameChanger", NAME_CHANGER_MARKER, "namechangerpane.js", port, startedStudio()));
   pane = new NameChangerDriver(session);
   await pane.prepare();
   ({ modules } = await pane.read());

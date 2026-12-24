@@ -1,6 +1,6 @@
 // What a front-end run needs to know; set as environment variables.
 export type Settings = {
-  // Studio Pro's --webview-remote-debugging-port, 8910 unless changed.
+  // The debugging port of the Studio Pro the front-end setup starts, 8910 unless changed.
   readonly port: number;
   // A class the open app uses, for the ClassSearcher results.
   readonly className: string;

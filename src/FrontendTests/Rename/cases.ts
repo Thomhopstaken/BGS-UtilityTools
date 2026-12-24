@@ -109,5 +109,11 @@ export const PREFIX_GROUPS: Readonly<Record<string, string>> = {
   RULE_LoggedHours_IsValid: "RULE_TimeEntry_IsValid",
 };
 
+// Errors the runs are known to leave, each a bug in TODO.md (its heading). "has no new errors" allows only these, and
+// fails when one is gone: then remove it here.
+export const KNOWN_ERRORS: readonly { readonly code: string; readonly document: string; readonly todo: string }[] = [
+  { code: "CE6524", document: "Message definitions 'MSG_TimeEntry'", todo: "NameChanger leaves message definitions inconsistent (CE6524)" },
+];
+
 // T6: two fixture microflows with this name, one excluded (S6); both get the new prefix.
 export const DUPLICATE = { from: "ACT_Duplicate", to: "ACN_Duplicate" } as const;

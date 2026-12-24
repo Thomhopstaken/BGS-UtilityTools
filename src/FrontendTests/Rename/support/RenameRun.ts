@@ -1,7 +1,7 @@
 import type { DevtoolsSession } from "../../support/DevtoolsSession";
 import { PaneDriver } from "../../support/PaneDriver";
 import { waitUntil } from "../../support/waitUntil";
-import type { StudioPro } from "./StudioPro";
+import type { StudioPro } from "../../support/StudioPro";
 
 const ANSWER_MS = 30_000;
 const RENAME_MS = 20 * 60_000;

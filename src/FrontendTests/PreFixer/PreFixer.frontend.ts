@@ -2,9 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DevtoolsSession } from "../support/DevtoolsSession";
 import { type Build, openPane, UNKNOWN_BUILD } from "../support/openPane";
 import { readSettings } from "../support/settings";
+import { startedStudio } from "../support/startedStudio";
 import { PRE_FIXER_MARKER, PreFixerDriver, type PrefixChoice } from "./PreFixerDriver";
 
-// Runs in the PreFixer pane of an open Studio Pro; how to start it is in vitest.frontend.config.ts.
+// Runs in the PreFixer pane of the Studio Pro that support/frontendSetup.ts starts on a copy of the test app.
 // Renames nothing: only input that the pane must refuse is submitted.
 const { port } = readSettings(process.env);
 const NO_ERRORS = { prefix: "", newPrefix: "" };
@@ -18,7 +19,7 @@ let chosen: PrefixChoice;
 let other: string;
 
 beforeAll(async () => {
-  ({ session, build } = await openPane("PreFixer", PRE_FIXER_MARKER, "prefixerpane.js", port));
+  ({ session, build } = await openPane("PreFixer", PRE_FIXER_MARKER, "prefixerpane.js", port, startedStudio()));
   pane = new PreFixerDriver(session);
   await pane.prepare();
   ({ prefixes } = await pane.read());

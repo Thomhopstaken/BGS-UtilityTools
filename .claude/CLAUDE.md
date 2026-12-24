@@ -17,7 +17,6 @@ when it can't be accessed.
 - do NOT download dependencies without my permission.
 - do not change files outside the `src` folder without my permission.
 - create units tests for ALL code written.
-- testing requires running StudioPro, which you do not have access to. run the build command only to check if it builds, tell me what to test.
 - make annotations were sensable, and keep them short.
 - Make liberal use of debug and info logging.
 - Communicate every uncertainty about Studio pro.

@@ -119,13 +119,14 @@ export class StudioPro {
 
 const list = (texts: readonly string[] = []): string => (texts.length === 0 ? "none" : texts.join(" || "));
 
-// Otherwise the tests could end up in the panes of another Studio Pro.
-export async function checkPortFree(port: number): Promise<void> {
+// Otherwise the tests could end up in the panes of another Studio Pro; setting is the variable that changes the port.
+export async function checkPortFree(port: number, setting = "BGS_RENAME_PORT"): Promise<void> {
   const inUse = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(2000) }).then(
     () => true,
     () => false,
   );
+  console.debug(`studio pro: port ${port} ${inUse ? "in use" : "free"}`);
   if (inUse) {
-    throw new Error(`Port ${port} is in use. Close the Studio Pro of an earlier run, or set BGS_RENAME_PORT.`);
+    throw new Error(`Port ${port} is in use. Close the Studio Pro of an earlier run, or set ${setting}.`);
   }
 }

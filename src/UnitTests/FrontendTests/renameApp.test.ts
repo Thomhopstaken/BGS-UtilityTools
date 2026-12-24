@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { combineRenames, type DumpUnit, findHashChanges, findLeftovers, findLocalNames, findRenames, readContents } from "../../FrontendTests/Rename/support/appContents";
-import { compareRenames, inModule, localNamesOf, localNamesWith, qualify } from "../../FrontendTests/Rename/support/expectations";
+import { compareRenames, inModule, localNamesOf, localNamesWith, qualify, splitKnownErrors } from "../../FrontendTests/Rename/support/expectations";
 import { findErrors, findModeler, readApp, sortVersions } from "../../FrontendTests/Rename/support/mendixTools";
-import { copyApp, findMpr, isCopied, readAppDir } from "../../FrontendTests/Rename/support/testApp";
+import { copyApp, findMpr, isCopied, readAppDir } from "../../FrontendTests/support/testApp";
 
 let folder: string;
 beforeEach(() => {
@@ -175,6 +175,14 @@ describe("expectations", () => {
     const typeOf = (name: string) => (name === "M.E" ? "Workflows$Workflow" : undefined);
     expect(compareRenames(expected, actual, typeOf)).toEqual(["M.C: expected M.D, renamed to M.X", "M.E (Workflow): expected M.F, not renamed", "M.G: not expected, renamed to M.H"]);
     expect(compareRenames(expected, new Map(expected))).toEqual([]);
+  });
+
+  it("allows known errors by code and document, and names the ones that are gone", () => {
+    const error = (code: string, document: string) => JSON.stringify({ code, locations: [{ "document-name": document }] });
+    const known = [{ code: "CE1", document: "Page 'A'" }, { code: "CE2", document: "Page 'B'" }];
+    const { unknown, gone } = splitKnownErrors([error("CE1", "Page 'A'"), error("CE1", "Page 'C'"), JSON.stringify({ code: "CE3" })], known);
+    expect(unknown).toEqual([error("CE1", "Page 'C'"), JSON.stringify({ code: "CE3" })]);
+    expect(gone).toEqual([{ code: "CE2", document: "Page 'B'" }]);
   });
 
   it("finds a module's local names with a text, case-sensitively", () => {
