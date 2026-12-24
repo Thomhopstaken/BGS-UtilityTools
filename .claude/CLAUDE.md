@@ -17,6 +17,10 @@ when it can't be accessed.
 - do NOT download dependencies without my permission.
 - do not change files outside the `src` folder without my permission.
 - create units tests for ALL code written.
+- Studio Pro tests (frontend, rename): follow the `studio-pro-tests` skill. Run them myself before reporting back, only for affected tools; ask you to close Studio Pro first.
+- In the planning phase, name the tests I add or remove and the fixtures I add to the test app. Fixture scripts (`testplan/fixtures`) go to the test app directly after a copy has 0 errors.
+- Known failures in `TODO.md` are marked as expected.
+- Tests run on the Studio Pro version the test app uses.
 - make annotations were sensable, and keep them short.
 - Make liberal use of debug and info logging.
 - Communicate every uncertainty about Studio pro.
