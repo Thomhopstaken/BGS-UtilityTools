@@ -92,7 +92,7 @@ export class FlowUpdater<TUnit extends FlowDocument> implements UnitUpdater<TUni
       info,
       helper.naming,
       this.deps.documentNames,
-      helper.shouldRenameDocument(flow),
+      helper.shouldRenameDocument(flow) && !this.deps.plan.isFollower(info.$ID),
     );
     this.deps.plan.set(info.$ID, document, qualifiedName(info.moduleName, flow.name));
     // Skipped renames count as work: the rename phase reports them.
@@ -159,7 +159,8 @@ export class FlowUpdater<TUnit extends FlowDocument> implements UnitUpdater<TUni
   // Callers reference the flow and its parameters by qualified name; the reference pass rewrites them.
   private recordRenames(info: Readonly<Primitives.UnitInfo>, oldName: string, renamedTo: string | null): void {
     const moduleName = info.moduleName;
-    if (moduleName === undefined) {
+    // References are to the document an excluded copy follows.
+    if (moduleName === undefined || this.deps.plan.isFollower(info.$ID)) {
       return;
     }
     if (renamedTo !== null) {

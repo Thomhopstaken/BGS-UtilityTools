@@ -100,7 +100,7 @@ export const listType = (entity: string): Props => ({ $Type: "DataTypes$ListType
 export const stringType = (): Props => ({ $Type: "DataTypes$StringType" });
 
 export function exposedEntity(entity: string, children: Props[] = [], type = "ExposedEntity"): Props {
-  return { $Type: `MessageDefinitions$${type}`, $ID: newId("exp"), entity, exposedName: entity.split(".").pop(), children };
+  return { $Type: `MessageDefinitions$${type}`, $ID: newId("exp"), entity, originalName: entity.split(".").pop(), path: entity.split(".").pop(), exposedName: entity.split(".").pop(), children };
 }
 
 export function entityMessageDefinition(name: string, exposed: Props | null): Props {

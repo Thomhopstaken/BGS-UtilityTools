@@ -78,12 +78,31 @@ describe("prefixKey", () => {
   });
 });
 
+const noDocuments = async () => [];
+
 describe("loadPreFixerData", () => {
+  it("counts prefixes by the current names, not the stale ones in the tree", async () => {
+    const tree = [treeModule("M", [treeDocument("1", MF, "ACT_LoggedHours_New"), treeDocument("2", MF, "ACT_Order_Save")])];
+    const documents = [appDocument("1", MF, "ACT_Entry_New"), appDocument("2", MF, "SUB_Order_Save")];
+    const data = await loadPreFixerData({ getModulesTree: async () => tree }, new RenamedDocumentNames(), async () => documents);
+    expect(data.prefixes.map((o) => [o.key, o.count, o.example])).toEqual([
+      [prefixKey("flows", "ACT"), 1, "ACT_Entry_New"],
+      [prefixKey("flows", "SUB"), 1, "SUB_Order_Save"],
+    ]);
+  });
+
+  it("counts excluded documents of the own modules, which the tree leaves out", async () => {
+    const tree = [treeModule("M", [treeDocument("1", MF, "ACT_A")]), treeModule("Atlas_Core", [], [], true)];
+    const documents = [appDocument("1", MF, "ACT_A"), appDocument("2", MF, "ACT_Excluded"), appDocument("3", MF, "ACT_Atlas", "Atlas_Core")];
+    const data = await loadPreFixerData({ getModulesTree: async () => tree }, new RenamedDocumentNames(), async () => documents);
+    expect(data.prefixes.map((o) => [o.key, o.count])).toEqual([[prefixKey("flows", "ACT"), 2]]);
+  });
+
   it("puts this session's renames over the tree", async () => {
     const renamedNames = new RenamedDocumentNames();
     renamedNames.record([{ unitId: "1", unitType: MF, oldQualifiedName: "M.ACT_Order_Save", newQualifiedName: "M.SUB_Order_Save" }]);
     const tree = [treeModule("M", [treeDocument("1", MF, "ACT_Order_Save")])];
-    const data = await loadPreFixerData({ getModulesTree: async () => tree }, renamedNames);
+    const data = await loadPreFixerData({ getModulesTree: async () => tree }, renamedNames, noDocuments);
     expect(data.prefixes.map((o) => [o.key, o.count, o.example])).toEqual([[prefixKey("flows", "SUB"), 1, "SUB_Order_Save"]]);
   });
 
@@ -102,6 +121,7 @@ describe("loadPreFixerData", () => {
         },
       },
       new RenamedDocumentNames(),
+      noDocuments,
     );
     expect(calls).toBe(1);
     expect([...data.excludedModules]).toEqual(["System", "Atlas_Core"]);

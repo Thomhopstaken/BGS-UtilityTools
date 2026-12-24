@@ -224,3 +224,21 @@ describe("DocumentUpdater exposed names", () => {
     expect(await renamer.update(unit, info("WF_Order"))).not.toHaveProperty("renamedExposedNames");
   });
 });
+
+describe("DocumentUpdater with an excluded copy", () => {
+  it("renames the copy with the included document, and declares only the included one's names", async () => {
+    const { planner, renamer, deps } = setup(fakeInspector(true, parameterRename), ["WF_Order"]);
+    const plan = new DocumentRenamePlan({ leaderOf: (id) => (id === "copy" ? "included" : undefined) });
+    deps.plan = plan;
+    const make = () => doc("WF_Order", "Order");
+    const infoOf = (id: string) => fakeUnitInfo(id, "Workflows$Workflow", "MyModule", "WF_Order");
+    const [copy, included] = [make(), make()];
+    // The copy is planned first and must not take the new name.
+    await planner.update(copy, infoOf("copy"));
+    expect(deps.renames.existing((id) => id === "copy").size).toBe(deps.renames.existing(() => false).size);
+    await planner.update(included, infoOf("included"));
+    expect(await renamer.update(copy, infoOf("copy"))).toMatchObject({ renamedTo: "WF_Purchase", skippedRenames: 0 });
+    expect(await renamer.update(included, infoOf("included"))).toMatchObject({ renamedTo: "WF_Purchase", skippedRenames: 0 });
+    expect(deps.renames.map.get("MyModule.WF_Order")).toBe("MyModule.WF_Purchase");
+  });
+});

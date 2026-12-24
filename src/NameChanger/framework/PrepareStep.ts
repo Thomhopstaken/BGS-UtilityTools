@@ -1,16 +1,22 @@
-import type { DocumentNameRegistry, DocumentTreeNode } from "../../shared/rename/DocumentNameRegistry";
+import type { Primitives } from "@mendix/extensions-api";
+import { type DocumentModule, withCurrentDocuments } from "../../shared/rename/currentDocuments";
+import type { DocumentNameRegistry } from "../../shared/rename/DocumentNameRegistry";
 import type { JobStep } from "../../shared/rename/RenameJob";
+import type { SameNameDocuments } from "../../shared/rename/SameNameDocuments";
 import type { RenameReport } from "./RenameReport";
 
 // Model calls the step makes; injected so tests can fake them.
 export type PrepareStepDeps = {
   // Fresh check of the entity and its new name; returns an error message or null.
   validate(): Promise<string | null>;
-  getModulesTree(): Promise<readonly DocumentTreeNode[]>;
+  getModulesTree(): Promise<readonly DocumentModule[]>;
+  // Every document with its name of now; the tree misses renames through the API and excluded documents.
+  loadCurrentDocuments(): Promise<readonly Readonly<Primitives.UnitInfo>[]>;
   // Document templates in the app's own modules; listed only, never loaded.
   countDocumentTemplates(): Promise<number>;
   // Empty until this step runs; shared with the updaters.
   documentNames: DocumentNameRegistry;
+  sameNames: SameNameDocuments;
 };
 
 // First step in the progress dialog: the API work that used to delay opening the dialog. Changes nothing.
@@ -32,7 +38,9 @@ export class PrepareStep implements JobStep<RenameReport> {
       return problem;
     }
     started = Date.now();
-    this.deps.documentNames.load(await this.deps.getModulesTree());
+    const tree = withCurrentDocuments(await this.deps.getModulesTree(), await this.deps.loadCurrentDocuments());
+    this.deps.documentNames.load(tree);
+    this.deps.sameNames.load(tree);
     console.info(`prepare: document names loaded in ${Date.now() - started} ms`);
     await this.countDocumentTemplates(report);
     return true;

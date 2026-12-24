@@ -1,4 +1,5 @@
 import type { DocumentNameRegistry } from "../../shared/rename/DocumentNameRegistry";
+import type { SameNameDocuments } from "../../shared/rename/SameNameDocuments";
 import type { AppDocument } from "../prefixModel";
 import { documentNameProblem, type PrefixChange, renameWithPrefix } from "../prefixRename";
 
@@ -8,6 +9,8 @@ export type PrefixPlanInput = {
   readonly change: PrefixChange;
   // Every document name at the start; renames are registered as they are planned.
   readonly names: DocumentNameRegistry;
+  // Excluded copies get the decision of the document with their name.
+  readonly sameNames: Pick<SameNameDocuments, "leaderOf">;
   // Entities, associations and module roles: qualified name -> description.
   readonly reservedNames: ReadonlyMap<string, string>;
   // Candidates a Marketplace document references: qualified name -> that document.
@@ -24,10 +27,29 @@ export type PrefixDecision =
 // applies skips a document. A new name must not have existed at the start, so new names are never rename keys and
 // renames never chain (ACT_ACT_X -> ACT_X is skipped when ACT_X exists).
 export function planPrefixRenames(input: PrefixPlanInput): PrefixDecision[] {
-  const decisions = input.candidates.map((document) => decide(document, input));
+  const own = new Map<string, PrefixDecision>();
+  for (const document of input.candidates) {
+    if (input.sameNames.leaderOf(document.$ID) === undefined) {
+      own.set(document.$ID, decide(document, input));
+    }
+  }
+  const decisions = input.candidates.map((document) => own.get(document.$ID) ?? follow(document, input, own));
   const renamed = decisions.filter((d) => d.kind === "rename").length;
   console.info(`prefix plan: ${renamed} renames, ${decisions.length - renamed} skipped of ${input.candidates.length} candidates`);
   return decisions;
+}
+
+// An excluded copy: renamed or skipped with the document that has its name.
+function follow(document: AppDocument, input: PrefixPlanInput, own: ReadonlyMap<string, PrefixDecision>): PrefixDecision {
+  const leader = own.get(input.sameNames.leaderOf(document.$ID) ?? "");
+  const name = `${document.moduleName}.${document.name}`;
+  if (leader === undefined) {
+    // e.g. an excluded microflow and an included page.
+    console.debug(`prefix plan: excluded ${name} skipped, its name belongs to a document outside this rename`);
+    return { kind: "skip", document, newName: renameWithPrefix(document.name, input.change), reason: "excluded, and shares its name with a document that is not renamed" };
+  }
+  console.debug(`prefix plan: excluded ${name} follows ${leader.document.$ID}: ${leader.kind}`);
+  return { ...leader, document };
 }
 
 function decide(document: AppDocument, input: PrefixPlanInput): PrefixDecision {

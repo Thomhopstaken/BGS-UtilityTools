@@ -17,7 +17,7 @@ function setup() {
     plan.add(document, document.name.replace("ACT_", "SUB_"));
     renames.addDocument("M", document.name, document.name.replace("ACT_", "SUB_"), document.$ID);
   }
-  return { plan, renames, step: new RenameCheckStep(plan, renames) };
+  return { plan, renames, step: new RenameCheckStep(plan, renames, { leaderOf: () => undefined }) };
 }
 
 describe("RenameCheckStep", () => {
@@ -40,6 +40,22 @@ describe("RenameCheckStep", () => {
       ["b", "Rename microflows", "save failed"],
       ["c", "Renames", "not renamed; references keep the old name"],
     ]);
+  });
+
+  it("lets references follow the included document when one of two with the same name fails", async () => {
+    const copy = appDocument("x", MF, "ACT_A_Save");
+    const after = async (savedId: string) => {
+      const plan = new PrefixPlan();
+      const renames = new QualifiedNameRenames();
+      [saved, copy].forEach((document) => plan.add(document, "SUB_A_Save"));
+      renames.addDocument("M", "ACT_A_Save", "SUB_A_Save", saved.$ID);
+      const report = new JobReport();
+      report.addResult("Rename microflows", savedId === "a" ? saved : copy, changed({ renamedTo: "SUB_A_Save" }));
+      await new RenameCheckStep(plan, renames, { leaderOf: (id) => (id === "x" ? "a" : undefined) }).run(report);
+      return { renamed: renames.size, errors: report.failures.map((f) => [f.unitId, f.error]) };
+    };
+    expect(await after("a")).toEqual({ renamed: 1, errors: [["x", "excluded copy not renamed"]] });
+    expect(await after("x")).toEqual({ renamed: 0, errors: [["a", "not renamed; references keep the old name"]] });
   });
 
   it("never stops the job", async () => {

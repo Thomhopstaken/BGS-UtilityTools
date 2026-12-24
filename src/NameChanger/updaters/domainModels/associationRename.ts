@@ -11,7 +11,7 @@ export function associationsOf(domainModel: DomainModels.DomainModel): AnyAssoci
   return [...(domainModel.associations ?? []), ...(domainModel.crossAssociations ?? [])];
 }
 
-// UNVERIFIED: parent/child may be an $ID or a qualified name, so both are checked.
+// parent is an $ID; child is an $ID, or a qualified name for a cross-module association (probe, 2026-12-24).
 export function isConnectedAssociation(association: AnyAssociation, context: RenameContext): boolean {
   const isEntity = (ref: string) => ref === context.entityId || isEntityQname(ref, context);
   return isEntity(association.parent) || isEntity(association.child);

@@ -1,14 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
+import { SameNameDocuments } from "../../../shared/rename/SameNameDocuments";
+import { fakeUnitInfo } from "../../shared/helpers/fakes";
 import { DocumentNameRegistry } from "../../../shared/rename/DocumentNameRegistry";
 import { PrepareStep } from "../../../NameChanger/framework/PrepareStep";
 import { RenameReport } from "../../../NameChanger/framework/RenameReport";
 
-function setup(problem: string | null = null, countDocumentTemplates: () => Promise<number> = async () => 2) {
+const MF = "Microflows$Microflow";
+
+function setup(problem: string | null = null, countDocumentTemplates: () => Promise<number> = async () => 2, infos = [fakeUnitInfo("1", MF, "MyModule", "ACT_Order")]) {
   const documentNames = new DocumentNameRegistry();
-  const getModulesTree = vi.fn(async () => [{ name: "MyModule", documents: [{ name: "ACT_Order" }] }]);
+  const getModulesTree = vi.fn(async () => [{ name: "MyModule", documents: [{ $ID: "1", $Type: MF, name: "ACT_Order" }] }]);
+  const sameNames = new SameNameDocuments();
+  const loadCurrentDocuments = async () => infos;
   const count = vi.fn(countDocumentTemplates);
-  const step = new PrepareStep({ validate: async () => problem, getModulesTree, countDocumentTemplates: count, documentNames });
-  return { documentNames, getModulesTree, countDocumentTemplates: count, step };
+  const step = new PrepareStep({ validate: async () => problem, getModulesTree, loadCurrentDocuments, countDocumentTemplates: count, documentNames, sameNames });
+  return { documentNames, sameNames, getModulesTree, countDocumentTemplates: count, step };
 }
 
 describe("PrepareStep", () => {
@@ -23,6 +29,16 @@ describe("PrepareStep", () => {
     expect(documentNames.isFree("MyModule", "ACT_Order")).toBe(false);
     expect(documentNames.existedAtStart("MyModule", "ACT_Order")).toBe(true);
     expect(report.entitySkipReason).toBeNull();
+  });
+
+  it("uses the names of now, and knows excluded documents", async () => {
+    const infos = [fakeUnitInfo("1", MF, "MyModule", "SUB_Order"), fakeUnitInfo("2", MF, "MyModule", "SUB_Order"), fakeUnitInfo("3", MF, "MyModule", "ACT_Excluded")];
+    const { documentNames, sameNames, step } = setup(null, undefined, infos);
+    await step.run(new RenameReport());
+    expect(documentNames.isFree("MyModule", "ACT_Order")).toBe(true);
+    expect(documentNames.isFree("MyModule", "SUB_Order")).toBe(false);
+    expect(documentNames.isFree("MyModule", "ACT_Excluded")).toBe(false);
+    expect(sameNames.leaderOf("2")).toBe("1");
   });
 
   it("stops with the problem and loads nothing when validation fails", async () => {

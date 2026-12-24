@@ -1,6 +1,7 @@
 import type { DomainModels, Primitives } from "@mendix/extensions-api";
 import type { AssociationRenamePlan } from "../framework/AssociationRenamePlan";
 import type { DocumentNameRegistry } from "../../shared/rename/DocumentNameRegistry";
+import type { SameNameDocuments } from "../../shared/rename/SameNameDocuments";
 import type { MessageDefinitionUsage } from "../framework/MessageDefinitionUsage";
 import { DocumentRenamePlan } from "../framework/DocumentRenamePlan";
 import { NamingPolicy } from "../framework/NamingPolicy";
@@ -37,6 +38,8 @@ export type UpdaterDeps = {
   associationPlan: AssociationRenamePlan;
   // Filled by the mapping planners; read for the run log.
   messageDefinitionUsage: MessageDefinitionUsage;
+  // Excluded copies, filled when the job starts; none when absent.
+  sameNames?: Pick<SameNameDocuments, "leaderOf">;
   // Whether a unit was saved in this job. Lets flows rewrite references to existing names in their rename save;
   // without it every reference waits for the reference pass.
   isSaved?: (unitId: string) => boolean;
@@ -200,7 +203,7 @@ export function createUpdaters(model: AppModel, deps: UpdaterDeps): UpdaterGroup
   const { context, documentNames, renames } = deps;
   const naming = new NamingPolicy(context.oldName, context.newName, context.protectedNames);
   // Document renames and work decided by the planners; read by the renamers.
-  const plan = new DocumentRenamePlan();
+  const plan = new DocumentRenamePlan(deps.sameNames);
   const references = new ReferenceCache();
   const resolver = new ReferenceResolver(
     {
@@ -243,7 +246,7 @@ export function createUpdaters(model: AppModel, deps: UpdaterDeps): UpdaterGroup
   // Filled by the mapping planners, read by the JSON structure planner after them.
   const usedJsonStructures = new Set<string>();
   const mappingInspector = new MappingInspector(context, naming, usedJsonStructures, deps.messageDefinitionUsage);
-  const messageDefinitionInspector = new MessageDefinitionInspector(context, naming, deps.messageDefinitionUsage);
+  const messageDefinitionInspector = new MessageDefinitionInspector(context, naming, deps.messageDefinitionUsage, renames);
   const codeActionInspector = new CodeActionInspector(context, naming);
   const publishedServiceInspector = new PublishedServiceInspector(context, naming, renames);
   const documentTypes: Record<DocumentType, { kind: string; label: string; access: unknown; inspector: DocumentInspector<never> }> = {
@@ -393,7 +396,7 @@ export function createUpdaters(model: AppModel, deps: UpdaterDeps): UpdaterGroup
 
   const planners: UnitUpdater[] = [
     // Before the flows: their signatures are remembered from the plan, so flows calling them need no resolve().
-    // Renaming also renames the action's code file; the run log warns to check the code.
+    // The action's code file keeps its old name after the save (probe, 2026-12-24); the run log warns to check the code.
     documents("plan", "JavaActions$JavaAction"),
     documents("plan", "JavaScriptActions$JavaScriptAction"),
     documents("plan", "Workflows$Workflow"),

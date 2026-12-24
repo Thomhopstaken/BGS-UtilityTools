@@ -1,0 +1,27 @@
+mdl 1;
+
+-- An excluded document that uses the renamed entity. Outcome: SUB_TimeEntry_Excluded, parameter $TimeEntry.
+@excluded
+CREATE MICROFLOW RenameFixtures.SUB_LoggedHours_Excluded ($LoggedHours: TimeTrack.LoggedHours)
+RETURNS Boolean AS $IsPositive
+FOLDER 'Flows'
+BEGIN
+  RETURN $LoggedHours/HoursWorked > 0;
+END;
+
+-- Two microflows with the same name, one excluded. Outcome: both SUB_TimeEntry_Twin_Excluded. mxcli refuses a name
+-- that is taken, so the lead renames SUB_LoggedHours_Twin to SUB_LoggedHours_Twin_Excluded in Studio Pro (testplan/04, S9).
+CREATE MICROFLOW RenameFixtures.SUB_LoggedHours_Twin ($LoggedHours: TimeTrack.LoggedHours)
+RETURNS Boolean AS $IsPositive
+FOLDER 'Flows'
+BEGIN
+  RETURN $LoggedHours/HoursWorked > 0;
+END;
+
+@excluded
+CREATE MICROFLOW RenameFixtures.SUB_LoggedHours_Twin_Excluded ($LoggedHours: TimeTrack.LoggedHours)
+RETURNS Boolean AS $IsPositive
+FOLDER 'Flows'
+BEGIN
+  RETURN $LoggedHours/HoursWorked > 0;
+END;

@@ -377,3 +377,21 @@ describe("FlowUpdater for rules", () => {
     expect(flow.parameters[0].name).toBe("Order");
   });
 });
+
+describe("FlowUpdater with an excluded copy", () => {
+  it("renames the copy with the included document, and declares only the included one's names", async () => {
+    const { planner, renamer, deps } = setup(["ACT_Order"]);
+    const plan = new DocumentRenamePlan({ leaderOf: (id) => (id === "copy" ? "included" : undefined) });
+    deps.plan = plan;
+    const make = () => microflow({ name: "ACT_Order", objects: [parameter("Order", objectType(QNAME))] });
+    const infoOf = (id: string) => fakeUnitInfo(id, "Microflows$Microflow", "MyModule", "ACT_Order");
+    const [copy, included] = [make(), make()];
+    // The copy is planned first and must not take the new name.
+    await planner.update(copy, infoOf("copy"));
+    expect(deps.renames.existing((id) => id === "copy").size).toBe(deps.renames.existing(() => false).size);
+    await planner.update(included, infoOf("included"));
+    expect(await renamer.update(copy, infoOf("copy"))).toMatchObject({ renamedTo: "ACT_Purchase", skippedRenames: 0 });
+    expect(await renamer.update(included, infoOf("included"))).toMatchObject({ renamedTo: "ACT_Purchase", skippedRenames: 0 });
+    expect(deps.renames.map.get("MyModule.ACT_Order")).toBe("MyModule.ACT_Purchase");
+  });
+});

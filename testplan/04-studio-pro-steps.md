@@ -13,6 +13,12 @@ Order: S6–S8 (no dependencies), S1, S2, then S4 and S3 (they need the app runn
 1. In `RenameFixtures` › folder `PreFixer`, rename `ACT_Duplicate_Excluded` to **`ACT_Duplicate`**.
 2. Check: Studio Pro accepts it because the copy is excluded, and both show as `ACT_Duplicate`, one of them greyed out.
 
+Studio Pro refuses to give an excluded document the name of an included one ("already in use"). The other way around works: rename the included document to the excluded one's name (lead, 2026-12-24).
+
+## S9. Duplicate name for the NameChanger (fixtures 07)
+
+Done (2026-12-24). In `RenameFixtures` › folder `Flows`, rename the included `SUB_LoggedHours_Twin` to **`SUB_LoggedHours_Twin_Excluded`**, the name of the excluded copy.
+
 ## S7. Reference selector and reference set selector
 
 On page `RenameFixtures.LoggedHours_Details`, in data view `dvLoggedHours`, below `dpApprovedOn`:

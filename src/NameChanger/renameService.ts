@@ -1,5 +1,7 @@
 import type { Primitives, ProgressDialogResult } from "@mendix/extensions-api";
 import { AssociationRenamePlan } from "./framework/AssociationRenamePlan";
+import { loadCurrentDocuments } from "../shared/rename/currentDocuments";
+import { SameNameDocuments } from "../shared/rename/SameNameDocuments";
 import { DocumentNameRegistry } from "../shared/rename/DocumentNameRegistry";
 import { EntityRenameStep } from "./framework/EntityRenameStep";
 import { instrumentModel } from "../shared/rename/JobTimings";
@@ -77,17 +79,21 @@ export async function runEntityRename(deps: RenameServiceDeps, request: RenameRe
   const entityStep = new EntityRenameStep(model.domainModels, context, associationPlan);
   // Filled by the prepare step inside the dialog.
   const documentNames = new DocumentNameRegistry();
+  const sameNames = new SameNameDocuments();
   const prepare = new PrepareStep({
     validate: () => entityStep.validate(),
     getModulesTree: () => model.projects.getModulesTree(),
+    loadCurrentDocuments: () => loadCurrentDocuments(model),
     countDocumentTemplates: () => countInScope(model.documentTemplates, context),
     documentNames,
+    sameNames,
   });
   const groups = createUpdaters(model, {
     context,
     documentNames,
     renames: entityRenames(context),
     associationPlan,
+    sameNames,
     messageDefinitionUsage: jobReport.messageDefinitionUsage,
     isSaved: savedInJob(jobReport, context),
   });

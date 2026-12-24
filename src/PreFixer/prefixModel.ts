@@ -1,4 +1,5 @@
 import type { Primitives } from "@mendix/extensions-api";
+import { type DocumentNode, withCurrentDocuments } from "../shared/rename/currentDocuments";
 import { isInScope } from "../shared/rename/JobScope";
 import { getAppstoreModuleNames } from "../shared/rename/modules";
 import type { RenamedDocumentNames } from "../shared/rename/RenamedDocumentNames";
@@ -6,12 +7,12 @@ import { groupLabel, renamableType } from "./documentTypes";
 import { prefixOf } from "./prefixRename";
 
 // The part of projects.getModulesTree() the PreFixer reads.
-export type TreeDocument = { readonly $ID: string; readonly $Type: string; readonly name?: string };
+export type TreeDocument = DocumentNode;
 export type TreeFolder = { readonly folders?: readonly TreeFolder[]; readonly documents?: readonly TreeDocument[] };
 export type TreeModule = TreeFolder & { readonly name: string; readonly fromAppStore: boolean };
 
-// A named document with its module, from the tree; usable as unit info.
-export type AppDocument = Readonly<Primitives.UnitInfo> & { readonly name: string; readonly moduleName: string };
+// A named document with its module, from the tree; usable as unit info. excluded: from the project.
+export type AppDocument = Readonly<Primitives.UnitInfo> & { readonly name: string; readonly moduleName: string; readonly excluded?: true };
 
 // One dropdown entry: a prefix within one type group.
 export type PrefixOption = {
@@ -36,13 +37,14 @@ export function prefixKey(group: string, prefix: string): string {
 }
 
 // Every named document of the modules, folders flattened, with its module name.
-// UNVERIFIED: tree documents carry the same $ID and $Type as the model APIs' getUnitsInfo().
+// Tree documents carry the same $ID and $Type as the model APIs' getUnitsInfo() (probe, 2026-12-24).
 export function listDocuments(modules: readonly TreeModule[]): AppDocument[] {
   const documents: AppDocument[] = [];
   const collect = (moduleName: string, node: TreeFolder): void => {
     for (const document of node.documents ?? []) {
       if (document.name !== undefined) {
-        documents.push({ $ID: document.$ID, $Type: document.$Type, name: document.name, moduleName });
+        const { $ID, $Type, name } = document;
+        documents.push(document.excluded === true ? { $ID, $Type, name, moduleName, excluded: true } : { $ID, $Type, name, moduleName });
       }
     }
     (node.folders ?? []).forEach((folder) => collect(moduleName, folder));
@@ -87,14 +89,15 @@ export function collectPrefixes(documents: readonly AppDocument[]): PrefixOption
   return options;
 }
 
-// One getModulesTree() call, with this session's renames put over it: the excluded modules, and the prefixes of the
-// app's own modules.
+// One getModulesTree() call, with this session's renames and then the current documents put over it: the excluded
+// modules, and the prefixes of the app's own modules, documents excluded from the project included.
 export async function loadPreFixerData(
   projects: { getModulesTree(): Promise<readonly TreeModule[]> },
   renamedNames: RenamedDocumentNames,
+  loadDocuments: () => Promise<readonly Readonly<Primitives.UnitInfo>[]>,
 ): Promise<PreFixerData> {
   const started = Date.now();
-  const tree = renamedNames.correct(await projects.getModulesTree());
+  const tree = withCurrentDocuments(renamedNames.correct(await projects.getModulesTree()), await loadDocuments());
   const excludedModules = getAppstoreModuleNames(tree);
   const scope = { excludedModules };
   const prefixes = collectPrefixes(listDocuments(tree).filter((document) => isInScope(document, scope)));

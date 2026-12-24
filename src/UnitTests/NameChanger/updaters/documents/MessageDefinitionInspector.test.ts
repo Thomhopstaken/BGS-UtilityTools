@@ -9,17 +9,18 @@ import {
   messageDefinition2,
   messageDefinitionCollection,
 } from "../../helpers/documentBuilders";
+import { QualifiedNameRenames } from "../../../../shared/rename/QualifiedNameRenames";
 import { fakeContext } from "../../helpers/fakes";
 import { fakeUnitInfo } from "../../../shared/helpers/fakes";
 
 const context = fakeContext({ allEntityNames: ["Order", "OrderLine", "Customer"] });
 const naming = new NamingPolicy(context.oldName, context.newName, context.protectedNames);
-const inspector = new MessageDefinitionInspector(context, naming, new MessageDefinitionUsage());
+const inspector = new MessageDefinitionInspector(context, naming, new MessageDefinitionUsage(), new QualifiedNameRenames());
 
 describe("MessageDefinitionInspector.usesEntity", () => {
   it("records only the definitions that use the entity", () => {
     const usage = new MessageDefinitionUsage();
-    const recording = new MessageDefinitionInspector(context, naming, usage);
+    const recording = new MessageDefinitionInspector(context, naming, usage, new QualifiedNameRenames());
     usage.add("MyModule.MD_Messages.Summary", "MyModule.EMM_Summary");
     usage.add("MyModule.MD_Messages.Line", "MyModule.EMM_Line");
     usage.add("MyModule.MD_Order", "MyModule.IMM_Order");
@@ -81,18 +82,88 @@ describe("MessageDefinitionInspector.planLocalRenames", () => {
 });
 
 describe("MessageDefinitionInspector.apply", () => {
-  it("renames the planned definitions and keeps exposed names", () => {
+  // The path is the parent's, then the association and entity, or the attribute.
+  const association = (qname: string, entity: string, path: string, children: Record<string, unknown>[] = []) => ({
+    ...exposedEntity(entity, children, "ExposedAssociation"),
+    association: qname,
+    path,
+  });
+  const attribute = (entity: string, name: string, path: string) => ({ $Type: "MessageDefinitions$ExposedAttribute", originalName: name, exposedName: name, attribute: `${entity}.${name}`, path });
+  const withRenames = (...associations: [string, string][]) => {
+    const renames = new QualifiedNameRenames();
+    renames.addEntity("MyModule.Order", "MyModule.Purchase");
+    associations.forEach(([from, to]) => renames.addAssociation("MyModule", from, to));
+    return new MessageDefinitionInspector(context, naming, new MessageDefinitionUsage(), renames);
+  };
+
+  it("renames the planned definitions and their original names, and keeps exposed names", () => {
     const exposed = exposedEntity("MyModule.Order");
     const definition = entityMessageDefinition("Order", exposed);
     const collection = messageDefinitionCollection("MD_Order", [definition]);
-    expect(inspector.apply(collection, inspector.planLocalRenames(collection))).toBe(1);
+    // The definition, the original name and the path.
+    expect(inspector.apply(collection, inspector.planLocalRenames(collection))).toBe(3);
     expect(definition.name).toBe("Purchase");
-    expect(exposed.exposedName).toBe("Order");
+    expect(exposed).toMatchObject({ originalName: "Purchase", path: "Purchase", exposedName: "Order" });
   });
 
-  it("changes nothing in a standalone definition", () => {
+  it("updates the paths below the entity, by position", () => {
+    const name = attribute("MyModule.Tag", "Name", "Order|Order_Tag|Tag|Name");
+    const tag = association("MyModule.Order_Tag", "MyModule.Tag", "Order|Order_Tag|Tag", [name]);
+    const own = attribute("MyModule.Order", "Order", "Order|Order");
+    const root = exposedEntity("MyModule.Order", [own, tag]);
+    withRenames(["Order_Tag", "Purchase_Tag"]).apply(messageDefinition2("MD", root), NO_LOCAL_RENAMES);
+    expect(own).toMatchObject({ path: "Purchase|Order", originalName: "Order" });
+    expect(tag).toMatchObject({ path: "Purchase|Purchase_Tag|Tag", originalName: "Tag", exposedName: "Tag" });
+    expect(name.path).toBe("Purchase|Purchase_Tag|Tag|Name");
+  });
+
+  it("updates the entity as a nested association", () => {
+    const number = attribute("MyModule.Order", "Number", "Customer|Order_Customer|Order|Number");
+    const nested = association("MyModule.Order_Customer", "MyModule.Order", "Customer|Order_Customer|Order", [number]);
+    const root = exposedEntity("MyModule.Customer", [nested]);
+    const collection = messageDefinitionCollection("MD", [entityMessageDefinition("Summary", root)]);
+    expect(withRenames(["Order_Customer", "Purchase_Customer"]).apply(collection, NO_LOCAL_RENAMES)).toBe(3);
+    expect(root).toMatchObject({ originalName: "Customer", path: "Customer" });
+    expect(nested).toMatchObject({ originalName: "Purchase", path: "Customer|Purchase_Customer|Purchase", exposedName: "Order" });
+    expect(number.path).toBe("Customer|Purchase_Customer|Purchase|Number");
+  });
+
+  it("updates a renamed association a specialization exposes", () => {
+    const tag = association("MyModule.Order_Tag", "MyModule.Tag", "SpecialOrder|Order_Tag|Tag");
+    const document = messageDefinition2("MD", exposedEntity("MyModule.SpecialOrder", [tag]));
+    withRenames(["Order_Tag", "Purchase_Tag"]).apply(document, NO_LOCAL_RENAMES);
+    expect(tag).toMatchObject({ originalName: "Tag", path: "SpecialOrder|Purchase_Tag|Tag" });
+  });
+
+  it("keeps the association in the path when it is not renamed", () => {
+    const nested = association("MyModule.Order_Customer", "MyModule.Order", "Customer|Order_Customer|Order");
+    withRenames().apply(messageDefinition2("MD", exposedEntity("MyModule.Customer", [nested])), NO_LOCAL_RENAMES);
+    expect(nested.path).toBe("Customer|Order_Customer|Purchase");
+  });
+
+  it("leaves a path it doesn't understand", () => {
+    const odd = attribute("MyModule.Order", "Number", "Elsewhere|Number");
+    withRenames().apply(messageDefinition2("MD", exposedEntity("MyModule.Order", [odd])), NO_LOCAL_RENAMES);
+    expect(odd.path).toBe("Elsewhere|Number");
+  });
+
+  it("changes nothing the second time, without the entity, or in an empty definition", () => {
     const document = messageDefinition2("Order", exposedEntity("MyModule.Order"));
-    expect(inspector.apply(document, { renames: new Map([["Order", "Purchase"]]), referencedByCallers: true })).toBe(0);
+    expect(inspector.apply(document, NO_LOCAL_RENAMES)).toBe(2);
+    expect(inspector.apply(document, NO_LOCAL_RENAMES)).toBe(0);
+    // Its own name is left to the document rename.
     expect(document.name).toBe("Order");
+    expect(inspector.apply(messageDefinition2("MD", exposedEntity("MyModule.OrderLine")), NO_LOCAL_RENAMES)).toBe(0);
+    expect(inspector.apply(messageDefinition2("MD", null), NO_LOCAL_RENAMES)).toBe(0);
+  });
+});
+
+describe("MessageDefinitionInspector.changesBeyondRenames", () => {
+  it("is true when the rename phase may have to load the document", () => {
+    const nested = exposedEntity("MyModule.Customer", [exposedEntity("MyModule.Order", [], "ExposedAssociation")]);
+    expect(inspector.changesBeyondRenames(messageDefinitionCollection("MD", [entityMessageDefinition("Summary", nested)]))).toBe(true);
+    const inherited = { ...exposedEntity("MyModule.Tag", [], "ExposedAssociation"), association: "MyModule.Order_Tag" };
+    expect(inspector.changesBeyondRenames(messageDefinition2("MD", exposedEntity("MyModule.SpecialThing", [inherited])))).toBe(true);
+    expect(inspector.changesBeyondRenames(messageDefinition2("MD", exposedEntity("MyModule.OrderLine")))).toBe(false);
   });
 });

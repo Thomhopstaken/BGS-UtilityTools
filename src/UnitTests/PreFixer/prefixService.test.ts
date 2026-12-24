@@ -12,6 +12,13 @@ const flow = (id: string, name: string, calls: string[] = []) =>
   fakeUnit<Flow>(id, { $Type: MF, name, objectCollection: { $Type: "Microflows$MicroflowObjectCollection", objects: calls.map((microflow) => ({ $Type: "Call", microflow })) } });
 const page = (id: string, name: string, calls: string[]) => fakeUnit<Page>(id, { $Type: PAGE, name, widgets: calls.map((microflow) => ({ $Type: "W", microflow })) });
 
+// Lists the names of now on every call, like Studio Pro's getUnitsInfo(); the tree keeps the old ones.
+function liveAccess(units: (Primitives.UnitBase & { name: string })[], infos: Readonly<Primitives.UnitInfo>[]) {
+  const access = fakeUnitAccess<Primitives.UnitBase>(units, infos);
+  access.getUnitsInfo = async () => infos.map((info) => ({ ...info, name: units.find((unit) => unit.$ID === info.$ID)?.name ?? info.name }));
+  return access;
+}
+
 // M: two microflows to rename (one used by a Marketplace page), one whose new name is taken, and a page calling one.
 function app() {
   const tree = [
@@ -28,8 +35,8 @@ function app() {
   ];
   const flows = [flow("mf-1", "ACT_Order_Save", ["M.ACT_Order_Check"]), flow("mf-2", "ACT_Order_Check"), flow("mf-3", "ACT_Order_Taken"), flow("mf-4", "SUB_Order_Taken")];
   const pages = [page("pg-1", "POP_Order_Edit", ["M.ACT_Order_Save", "M.ACT_Order_Check"]), page("pg-9", "Atlas_Page", ["M.ACT_Order_Check"])];
-  const microflows = fakeUnitAccess<Primitives.UnitBase>(flows, infosOf(tree, MF));
-  const pagesAccess = fakeUnitAccess<Primitives.UnitBase>(pages, infosOf(tree, PAGE));
+  const microflows = liveAccess(flows, infosOf(tree, MF));
+  const pagesAccess = liveAccess(pages, infosOf(tree, PAGE));
   const domainModels = fakeUnitAccess<Primitives.UnitBase>(
     [fakeUnit("dm-1", { $Type: "DomainModels$DomainModel", entities: [{ name: "Order" }], associations: [], crossAssociations: [] })],
     infosOf(tree, "DomainModels$DomainModel"),
@@ -84,6 +91,23 @@ describe("runPrefixRename", () => {
     ]);
     expect(report.failures).toEqual([]);
     expect(flows.map((f) => f.name)).toEqual(["XYZ_Order_Save", "ACT_Order_Check", "ACT_Order_Taken", "XYZ_Order_Taken"]);
+  });
+
+  it("renames a document another pane renamed in this session", async () => {
+    const { fake, flows } = app();
+    // The NameChanger's rename: not in the tree, and unknown to renamedNames.
+    flows[0].name = "ACT_Purchase_Save";
+    const { report } = await runPrefixRename(deps(fake), change);
+    expect(report.failures).toEqual([]);
+    expect(report.renamedDocuments.map((d) => [d.oldQualifiedName, d.newQualifiedName])).toEqual([["M.ACT_Purchase_Save", "M.SUB_Purchase_Save"]]);
+  });
+
+  it("skips a new name another pane gave to a document in this session", async () => {
+    const { fake, flows } = app();
+    flows[3].name = "SUB_Order_Save";
+    const { report } = await runPrefixRename(deps(fake), change);
+    expect(flows[0].name).toBe("ACT_Order_Save");
+    expect(report.skippedDocuments.map((d) => [d.qualifiedName, d.reason])).toContainEqual(["M.ACT_Order_Save", "M.SUB_Order_Save already exists"]);
   });
 
   it("plans from the model again after a revert in Studio Pro", async () => {

@@ -15,13 +15,39 @@ function input(candidates: AppDocument[], overrides: Partial<PrefixPlanInput> = 
   for (const c of candidates) {
     listed.set(c.$Type, new Set([...(listed.get(c.$Type) ?? []), c.$ID]));
   }
-  return { candidates, change, names, reservedNames: new Map(), marketplaceReferences: new Map(), listed, ...overrides };
+  return { candidates, change, names, sameNames: { leaderOf: () => undefined }, reservedNames: new Map(), marketplaceReferences: new Map(), listed, ...overrides };
 }
 
 const save = appDocument("mf-1", MF, "ACT_Order_Save");
 const show = appDocument("nf-1", NF, "ACT_Order_Show");
 
 describe("planPrefixRenames", () => {
+  describe("with an excluded copy", () => {
+    // Listed before the document it follows.
+    const copy: AppDocument = { ...appDocument("mf-9", MF, "ACT_Order_Save"), excluded: true };
+    const sameNames = { leaderOf: (id: string) => (id === "mf-9" ? "mf-1" : undefined) };
+
+    it("gives both the same new name", () => {
+      expect(planPrefixRenames(input([copy, save], { sameNames }))).toEqual([
+        { kind: "rename", document: copy, newName: "SUB_Order_Save" },
+        { kind: "rename", document: save, newName: "SUB_Order_Save" },
+      ]);
+    });
+
+    it("skips both when the new name is taken", () => {
+      const decisions = planPrefixRenames(input([copy, save], { sameNames }, ["SUB_Order_Save"]));
+      expect(decisions.map((d) => [d.document.$ID, d.kind === "skip" && d.reason])).toEqual([
+        ["mf-9", "M.SUB_Order_Save already exists"],
+        ["mf-1", "M.SUB_Order_Save already exists"],
+      ]);
+    });
+
+    it("skips the copy when the other document is not in this rename", () => {
+      const [decision] = planPrefixRenames(input([copy], { sameNames }));
+      expect(decision).toMatchObject({ kind: "skip", reason: "excluded, and shares its name with a document that is not renamed" });
+    });
+  });
+
   it("renames every candidate and registers the new names", () => {
     const planInput = input([save, show]);
     expect(planPrefixRenames(planInput)).toEqual([

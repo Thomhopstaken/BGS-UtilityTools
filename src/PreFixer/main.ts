@@ -2,6 +2,7 @@ import * as Mx from "@mendix/extensions-api";
 
 import { injectStyles, mountPane } from "../shared/design/pane";
 import { applyTheme } from "../shared/design/theme";
+import { loadCurrentDocuments } from "../shared/rename/currentDocuments";
 import { RenamedDocumentNames } from "../shared/rename/RenamedDocumentNames";
 import { currentNameLoader } from "./currentNames";
 import { PreFixerPane } from "./PreFixerPane";
@@ -22,7 +23,7 @@ export const component: Mx.IComponent = {
     // Lives as long as the pane: the modules tree keeps old names after an API rename.
     const renamedNames = new RenamedDocumentNames();
     const pane = new PreFixerPane(view, {
-      loadData: () => loadPreFixerData(model.projects, renamedNames),
+      loadData: () => loadPreFixerData(model.projects, renamedNames, () => loadCurrentDocuments(model)),
       verifyRenames: () => renamedNames.verify(currentNameLoader(model)),
       rename: (change, scope) =>
         runPrefixRename(

@@ -381,7 +381,7 @@ export class MicroflowHelper {
   }
 
   // Walks back from the cast to the inheritance split(s); every path must come from the entity's case.
-  // UNVERIFIED: flow origin/destination are object $IDs and flow.flows also holds the flows inside loops.
+  // Flow origin/destination are object $IDs and flow.flows also holds the flows inside loops.
   private isCastToEntity(
     activityId: string,
     sequenceFlows: Microflows.SequenceFlow[],

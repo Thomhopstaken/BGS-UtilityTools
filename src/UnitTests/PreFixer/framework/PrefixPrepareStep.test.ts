@@ -21,6 +21,7 @@ function deps(overrides: Partial<PrefixPrepareDeps> = {}): PrefixPrepareDeps {
   return {
     verifyRenames: vi.fn(async () => undefined),
     getModulesTree: vi.fn(async () => tree),
+    loadCurrentDocuments: vi.fn(async () => []),
     loadDomainModels: vi.fn(async () => [{ moduleName: "M", unit: { entities: [{ name: "Order" }] } as unknown as DomainModels.DomainModel }]),
     loadModuleSecurities: vi.fn(async () => []),
     listUnits: vi.fn(async () => new Map([[MF, new Set(["mf-1"])]])),
@@ -45,6 +46,32 @@ describe("PrefixPrepareStep", () => {
     expect(state.listed.get(MF)).toEqual(new Set(["mf-1"]));
     expect(report.documentTemplates).toBe(1);
     expect(report.hasErrors).toBe(false);
+  });
+
+  it("plans with the current names when the tree is stale", async () => {
+    const documents = [appDocument("mf-1", MF, "ACT_Purchase_Save"), appDocument("nf-1", NF, "OCH_Order_Show"), appDocument("mf-2", MF, "ACT_Order_Get"), appDocument("pg-1", PAGE, "SUB_Purchase_Save")];
+    const stepDeps = deps({ loadCurrentDocuments: async () => documents });
+    expect(await new PrefixPrepareStep(stepDeps).run(new JobReport())).toBe(true);
+    const { state } = stepDeps;
+    expect(state.candidates).toEqual([appDocument("mf-1", MF, "ACT_Purchase_Save"), appDocument("mf-2", MF, "ACT_Order_Get")]);
+    expect(state.names.existedAtStart("M", "SUB_Purchase_Save")).toBe(true);
+    expect(state.names.existedAtStart("M", "ACT_Order_Save")).toBe(false);
+  });
+
+  it("takes excluded documents as candidates, and lets a copy follow the included document", async () => {
+    const documents = [appDocument("mf-8", MF, "ACT_Excluded"), appDocument("mf-9", MF, "ACT_Order_Save"), appDocument("mf-7", MF, "ACT_Atlas_X", "Atlas_Core")];
+    const stepDeps = deps({ loadCurrentDocuments: async () => documents });
+    await new PrefixPrepareStep(stepDeps).run(new JobReport());
+    const { state } = stepDeps;
+    expect(state.candidates.filter((d) => d.excluded).map((d) => d.$ID)).toEqual(["mf-8", "mf-9"]);
+    expect(state.sameNames.leaderOf("mf-9")).toBe("mf-1");
+    expect(state.names.existedAtStart("M", "ACT_Excluded")).toBe(true);
+  });
+
+  it("stops the job when the current names can't be read", async () => {
+    const stepDeps = deps({ loadCurrentDocuments: async () => Promise.reject(new Error("offline")) });
+    expect(await new PrefixPrepareStep(stepDeps).run(new JobReport())).toBe("Could not prepare the rename: Error: offline");
+    expect(stepDeps.loadDomainModels).not.toHaveBeenCalled();
   });
 
   it("finds candidates of the chosen group only", async () => {

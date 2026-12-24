@@ -29,7 +29,7 @@ export class MessageDefinitionUsage {
 
   // Mappings using a definition that uses the entity: the standalone definition `qname`, or any such definition
   // inside the collection `qname`.
-  // UNVERIFIED: a definition inside a collection is referenced as Module.Collection.Definition.
+  // A definition inside a collection is referenced as Module.Collection.Definition.
   mappingsOf(qname: string): string[] {
     const mappings = new Set<string>();
     for (const [definition, users] of this.mappingsByDefinition) {

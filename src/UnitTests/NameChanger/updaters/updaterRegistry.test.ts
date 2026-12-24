@@ -472,7 +472,7 @@ describe("createUpdaters", () => {
     const definition = {
       $Type: "MessageDefinitions$EntityMessageDefinition",
       name: "Order",
-      exposedEntity: { $Type: "MessageDefinitions$ExposedEntity", entity: "MyModule.Order", exposedName: "Order", children: [] },
+      exposedEntity: { $Type: "MessageDefinitions$ExposedEntity", entity: "MyModule.Order", originalName: "Order", path: "Order", exposedName: "Order", children: [] },
     };
     const collection = { $Type: "MessageDefinitions$MessageDefinitionCollection", name: "MD_Messages", messageDefinitions: [definition] } as unknown as Primitives.UnitBase;
     const info = fakeUnitInfo("mdc", "MessageDefinitions$MessageDefinitionCollection", "MyModule", "MD_Messages");

@@ -12,7 +12,7 @@ import { copyApp, findMpr, readAppDir } from "../support/testApp";
 import {
   ASSOCIATION_RENAMES,
   DOCUMENT_TEMPLATES,
-  DUPLICATE,
+  DUPLICATES,
   ENTITY,
   FIXTURE_RENAMES,
   FIXTURES,
@@ -176,8 +176,8 @@ describe("PreFixer", () => {
     await pane.choosePrefix(choice?.value ?? "");
   }
 
-  // Expected to fail: TODO.md "PreFixer skips documents the NameChanger renamed in the same session".
-  it.fails(`renames ${PREFIX.from}_ to ${PREFIX.to}_`, async () => {
+  // After the NameChanger, whose renames the modules tree misses.
+  it(`renames ${PREFIX.from}_ to ${PREFIX.to}_`, async () => {
     await choose(PREFIX.from);
     await pane.typePrefix(PREFIX.to);
     const { outcome, problems, renamed } = await run.submit(`from ${PREFIX.from}_ to ${PREFIX.to}_`, "Yes");
@@ -222,16 +222,15 @@ describe("the saved app", () => {
     expect(namesOf(savedApp().entities)).toEqual(expected.sort());
   });
 
-  // Expected to fail: TODO.md "Rename documents that are excluded from the project".
-  it.fails("uses no old name any more", () => {
+  // Excluded documents too: mx check may not check those.
+  it("uses no old name any more", () => {
     const app = savedApp();
     const oldNames = [before.documents, before.entities, before.associations].flatMap((items, i) => [...findRenames(items, [app.documents, app.entities, app.associations][i]).keys()]);
     expect(findLeftovers(oldNames, app)).toEqual([]);
   });
 
-  // Excluded documents too (lead's decision). Expected to fail: TODO.md "PreFixer skips documents the NameChanger
-  // renamed in the same session" and "Rename documents that are excluded from the project".
-  it.fails("has no flow left with an old prefix", () => {
+  // Excluded documents too (lead's decision).
+  it("has no flow left with an old prefix", () => {
     const isFlow = (type: string) => /\$(Microflow|Nanoflow)$/.test(type);
     const left = [...savedApp().documents.values()].filter(({ qualifiedName, type }) => isFlow(type) && [PREFIX.from, REMOVED_PREFIX].includes(qualifiedName.split(".")[1].split("_")[0]));
     expect(left).toEqual([]);
@@ -269,17 +268,15 @@ describe("the saved app", () => {
   });
 
   // T5: microflows and nanoflows share a prefix; rules have their own.
-  // Expected to fail: TODO.md "PreFixer skips documents the NameChanger renamed in the same session".
-  it.fails(`renamed ${PREFIX.from}_ nanoflows with the microflows, and no rule`, () => {
+  it(`renamed ${PREFIX.from}_ nanoflows with the microflows, and no rule`, () => {
     const now = Object.fromEntries(Object.keys(PREFIX_GROUPS).map((name) => [name, nowCalled(before.documents, savedApp().documents, fixture(name))]));
     expect(now).toEqual(Object.fromEntries(Object.entries(PREFIX_GROUPS).map(([name, after]) => [name, fixture(after)])));
   });
 
   // T6: excluded documents are renamed too (lead's decision).
-  // Expected to fail: TODO.md "Rename documents that are excluded from the project".
-  it.fails(`gave both ${DUPLICATE.from} flows, one excluded, the new prefix`, () => {
-    const ids = [...before.documents].filter(([, { qualifiedName }]) => qualifiedName === fixture(DUPLICATE.from)).map(([id]) => id);
-    expect(ids.map((id) => before.documents.get(id)?.excluded === true).sort(), "one copy and one excluded copy (testplan/04, S6)").toEqual([false, true]);
-    expect(ids.map((id) => savedApp().documents.get(id)?.qualifiedName)).toEqual([fixture(DUPLICATE.to), fixture(DUPLICATE.to)]);
+  it.each(DUPLICATES)("gave both $from flows, one excluded, the new name ($tool)", ({ from, to }) => {
+    const ids = [...before.documents].filter(([, { qualifiedName }]) => qualifiedName === fixture(from)).map(([id]) => id);
+    expect(ids.map((id) => before.documents.get(id)?.excluded === true).sort(), "one copy and one excluded copy (testplan/04, S6 and S9)").toEqual([false, true]);
+    expect(ids.map((id) => savedApp().documents.get(id)?.qualifiedName)).toEqual([fixture(to), fixture(to)]);
   });
 });

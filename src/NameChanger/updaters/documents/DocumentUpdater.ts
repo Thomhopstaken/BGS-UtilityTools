@@ -155,7 +155,7 @@ export class DocumentUpdater<TUnit extends Primitives.UnitBase & { name: string 
       info,
       this.deps.naming,
       this.deps.documentNames,
-      usesEntity && this.deps.naming.contains(doc.name),
+      usesEntity && this.deps.naming.contains(doc.name) && !this.deps.plan.isFollower(info.$ID),
     );
     this.deps.plan.set(info.$ID, document, qualifiedName(info.moduleName, doc.name));
     const local = this.inspector.planLocalRenames(doc);
@@ -198,7 +198,8 @@ export class DocumentUpdater<TUnit extends Primitives.UnitBase & { name: string 
 
   private recordRenames(info: Readonly<Primitives.UnitInfo>, oldName: string, renamedTo: string | null, local: LocalRenames): void {
     const moduleName = info.moduleName;
-    if (moduleName === undefined) {
+    // References are to the document an excluded copy follows.
+    if (moduleName === undefined || this.deps.plan.isFollower(info.$ID)) {
       return;
     }
     if (renamedTo !== null) {

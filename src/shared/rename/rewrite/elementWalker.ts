@@ -10,7 +10,7 @@ export function isElement(value: unknown): value is ModelElement {
 
 // Depth-first over every nested object and array; calls visit for each element ($Type), root included.
 // `$`-prefixed keys ($ID, $Type, $Container...) are skipped. Elements are visited once (cycle guard).
-// UNVERIFIED: Studio Pro element proxies enumerate their properties with Object.keys.
+// Studio Pro element proxies enumerate their properties with Object.keys (probe, 2026-12-24).
 export function walkElements(root: object, visit: (element: ModelElement) => void): void {
   const seen = new WeakSet<object>();
   const walk = (value: unknown): void => {

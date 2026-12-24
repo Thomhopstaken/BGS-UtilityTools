@@ -189,3 +189,21 @@ describe("PageUpdater rename", () => {
     expect((await run(second, fakeUnitInfo("doc-2", "Pages$Page", "MyModule", "B"))).changed).toBe(false);
   });
 });
+
+describe("PageUpdater with an excluded copy", () => {
+  it("renames the copy with the included document, and declares only the included one's names", async () => {
+    const { planner, renamer, deps } = setup("Pages$Page", ["Order_Edit"]);
+    const plan = new DocumentRenamePlan({ leaderOf: (id) => (id === "copy" ? "included" : undefined) });
+    deps.plan = plan;
+    const make = () => page({ name: "Order_Edit", parameters: [pageParameter("Order", objectType(QNAME))] });
+    const infoOf = (id: string) => fakeUnitInfo(id, "Pages$Page", "MyModule", "Order_Edit");
+    const [copy, included] = [make(), make()];
+    // The copy is planned first and must not take the new name.
+    await planner.update(copy, infoOf("copy"));
+    expect(deps.renames.existing((id) => id === "copy").size).toBe(deps.renames.existing(() => false).size);
+    await planner.update(included, infoOf("included"));
+    expect(await renamer.update(copy, infoOf("copy"))).toMatchObject({ renamedTo: "Purchase_Edit", skippedRenames: 0 });
+    expect(await renamer.update(included, infoOf("included"))).toMatchObject({ renamedTo: "Purchase_Edit", skippedRenames: 0 });
+    expect(deps.renames.map.get("MyModule.Order_Edit")).toBe("MyModule.Purchase_Edit");
+  });
+});

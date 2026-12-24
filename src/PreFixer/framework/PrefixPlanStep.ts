@@ -32,6 +32,7 @@ export class PrefixPlanStep implements JobStep {
       candidates: state.candidates,
       change,
       names: state.names,
+      sameNames: state.sameNames,
       reservedNames: state.reservedNames,
       marketplaceReferences: state.marketplaceReferences,
       listed: state.listed,
@@ -42,7 +43,10 @@ export class PrefixPlanStep implements JobStep {
         report.skipDocument(document, decision.reason, decision.newName ?? undefined);
       } else {
         plan.add(document, decision.newName);
-        renames.addDocument(document.moduleName, document.name, decision.newName, document.$ID);
+        // References follow the included document, so an excluded copy doesn't declare the name.
+        if (state.sameNames.leaderOf(document.$ID) === undefined) {
+          renames.addDocument(document.moduleName, document.name, decision.newName, document.$ID);
+        }
       }
     }
     console.info(`plan step: ${plan.size} renames planned, ${report.skippedDocuments.length} skipped`);

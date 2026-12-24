@@ -23,6 +23,8 @@ export const FIXTURE_RENAMES: Readonly<Record<string, string>> = {
   IMM_LoggedHours: "IMM_TimeEntry",
   EXM_LoggedHours: "EXM_TimeEntry",
   MSG_LoggedHours: "MSG_TimeEntry",
+  // testplan/fixtures/06: a mapping on a definition of MSG_LoggedHours.
+  EXM_LoggedHours_Message: "EXM_TimeEntry_Message",
   SUB_LoggedHours_Client: "SUB_TimeEntry_Client",
   DSN_LoggedHours_List: "DSN_TimeEntry_List",
   ACT_LoggedHours_Client: "ACT_TimeEntry_Client",
@@ -51,6 +53,9 @@ export const FIXTURE_RENAMES: Readonly<Record<string, string>> = {
   SUB_LoggedHours_Database: "SUB_TimeEntry_Database",
   BEH_LoggedHours_Changed: "BEH_TimeEntry_Changed",
   SUB_LoggedHours_WebService: "SUB_TimeEntry_WebService",
+  // testplan/fixtures/07: an excluded microflow, and two microflows with one name, one of them excluded.
+  SUB_LoggedHours_Excluded: "SUB_TimeEntry_Excluded",
+  SUB_LoggedHours_Twin_Excluded: "SUB_TimeEntry_Twin_Excluded",
 };
 
 // T1: the associations of the fixtures, qualified.
@@ -64,6 +69,8 @@ export const ASSOCIATION_RENAMES: Readonly<Record<string, string>> = {
 // Consumed_web_service (S3) doesn't have the entity's name, so it is not listed.
 export const FIXTURES_KEPT: readonly string[] = [
   "CRS_LoggedHours",
+  // testplan/fixtures/08: an enumeration.
+  "LoggedHoursState",
   // S4, built in Studio Pro; with the external entity RenameFixtures.LoggedHours, which keeps its name too.
   "COS_LoggedHours",
   "COS_LoggedHours_Location",
@@ -78,6 +85,8 @@ export const FIXTURES_KEPT: readonly string[] = [
   "LoggedHoursView",
   "LoggedHours_UserTask",
   "LoggedHours_WorkflowAdmin",
+  // testplan/fixtures/06: exposes the entity through an association.
+  "MSG_Tag",
 ];
 
 // T2: local names in the fixtures that still have the entity's name after the rename: none is of the entity's type.
@@ -107,13 +116,17 @@ export const PREFIX_GROUPS: Readonly<Record<string, string>> = {
   ACT_LoggedHours_Client: "ACN_TimeEntry_Client",
   ACT_LoggedHours_Actions: "ACN_TimeEntry_Actions",
   RULE_LoggedHours_IsValid: "RULE_TimeEntry_IsValid",
+  // testplan/fixtures/08: a rule with the flows' prefix.
+  ACT_Hours_IsValid: "ACT_Hours_IsValid",
 };
 
 // Errors the runs are known to leave, each a bug in TODO.md (its heading). "has no new errors" allows only these, and
 // fails when one is gone: then remove it here.
 export const KNOWN_ERRORS: readonly { readonly code: string; readonly document: string; readonly todo: string }[] = [
-  { code: "CE6524", document: "Message definitions 'MSG_TimeEntry'", todo: "NameChanger leaves message definitions inconsistent (CE6524)" },
 ];
 
-// T6: two fixture microflows with this name, one excluded (S6); both get the new prefix.
-export const DUPLICATE = { from: "ACT_Duplicate", to: "ACN_Duplicate" } as const;
+// T6: two fixture microflows with each name, one excluded (S6, fixtures 07); both get the new name.
+export const DUPLICATES = [
+  { tool: "PreFixer", from: "ACT_Duplicate", to: "ACN_Duplicate" },
+  { tool: "NameChanger", from: "SUB_LoggedHours_Twin_Excluded", to: "SUB_TimeEntry_Twin_Excluded" },
+] as const;

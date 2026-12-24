@@ -33,6 +33,21 @@ describe("PrefixPlanStep", () => {
     ]);
   });
 
+  it("plans an excluded copy without declaring its name", async () => {
+    const state = new PrefixJobState();
+    const documents = [appDocument("mf-1", MF, "ACT_A"), { ...appDocument("mf-9", MF, "ACT_A"), excluded: true as const }];
+    state.candidates = documents;
+    state.names.load([{ name: "M", documents }]);
+    state.sameNames.load([{ name: "M", documents }]);
+    state.listed = new Map([[MF, new Set(["mf-1", "mf-9"])]]);
+    const plan = new PrefixPlan();
+    const renames = new QualifiedNameRenames();
+    await new PrefixPlanStep({ state, change: { group: "flows", oldPrefix: "ACT", newPrefix: "SUB" }, plan, renames }).run(new JobReport());
+    expect(plan.all().map((p) => [p.document.$ID, p.newName])).toEqual([["mf-1", "SUB_A"], ["mf-9", "SUB_A"]]);
+    // Exists once the included document is saved.
+    expect(renames.existing((id) => id === "mf-1").size).toBe(1);
+  });
+
   it("succeeds with nothing to rename", async () => {
     const plan = new PrefixPlan();
     const renames = new QualifiedNameRenames();

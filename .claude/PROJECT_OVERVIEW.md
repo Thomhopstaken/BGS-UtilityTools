@@ -247,13 +247,29 @@ Checked and not relevant (no entity references): image and icon collections, reg
 - **No reference is ever updated by Studio Pro** after a rename through the API; the tool rewrites them all.
 - **Documents are checked only on save.** Hence the phase order, the reference order and the refresh pass.
 - **The typings don't always match runtime.** Rules have no `parameters` list, and nanoflows hold their parameters only in the object collection. Code guards against missing properties.
-- **`getModulesTree()` keeps old names** of documents renamed through the API (PreFixer testing, 2026-11-02). The PreFixer puts its session's renames over every tree read (`shared/rename/RenamedDocumentNames.ts`). The NameChanger still reads the tree as it is (document name checks in Preparing). UNVERIFIED: when the tree catches up.
+- **`getModulesTree()` keeps old names** of documents renamed through the API, by any pane (2026-11-02, 2026-12-24), and leaves out documents excluded from the project. `getUnitsInfo()` gives the current names and lists excluded documents (probe, 11.12.4). Both tools put those documents over every tree read (`shared/rename/currentDocuments.ts`). UNVERIFIED: that only excluded documents are missing from the tree (true for all 9 in the test app); when the tree catches up, and whether `getUnitsInfo()` follows a revert.
+- **An excluded document can share its name with an included one** (lead's rule, 2026-12-24). The included document decides: the excluded copy gets the same new name or keeps its name with it, and references follow the included one (`SameNameDocuments`). When all are excluded, the first listed decides. A new name that an excluded document has is taken: the rename is skipped.
 - **`loadAll` loads 10 units by default.** The job always passes the count it wants.
 - **API cost (lead's timings):** `loadAll` ~0.5 s per call regardless of units, `save` ~0.11 s per unit, `resolve` and `getUnitsInfo` a few ms. Fewer calls matter more than fewer units.
 - **Clicking a run log row works:** `editDocument` accepts the unit `$ID`.
-- **A changed message definition breaks its mappings,** and updating them in Studio Pro clears them.
+- **Message definitions repeat model names.** Studio Pro compares `originalName` (entity) and `path` (`Entity|Association|Entity|Attribute`) with the domain model, and gives CE6524 when they differ. The NameChanger updates both and keeps the exposed names (`MessageDefinitionInspector`; rename tests, 2026-12-24).
+- **A changed message definition breaks its mappings,** and updating them in Studio Pro clears them (seen before the CE6524 fix). Since the fix, `mx check` gives no error for the export mapping `EXM_TimeEntry_Message`. UNVERIFIED: import mappings, and whether the mapping dialog still asks for an update.
 - **Tested from a script (rename tests, 2026-12-17):** the confirmation of `ui.messageBoxes.ask` is a WPF window titled "Warning"; its Yes/No buttons have no name, their label is a text inside. API renames are on disk after closing Studio Pro, without a question about saving. `WEBVIEW2_USER_DATA_FOLDER` is respected.
-- **The tree is stale across tools too:** a PreFixer run after a NameChanger run in the same session plans with the old names; the guard in `DocumentRenamer` leaves those documents as they are and reports them as failed (`TODO.md`). The tree most likely leaves out documents that are excluded from the project, so the PreFixer misses them; they must be renamed too (lead, 2026-12-18; `TODO.md`).
+- **A save accepts any document name** (probe, 2026-12-24): a name another document has (also in another case or of another type), a reserved word, spaces, a leading digit, even an empty name. Our own checks are the only guard.
+- **Confirmed in the model** (probe on the test app, 11.12.4, 2026-12-24):
+  - Elements enumerate their properties with `Object.keys` (386 element types).
+  - An association's `parent` is an `$ID`; its `child` is an `$ID`, or a qualified name for a `CrossAssociation`.
+  - Sequence flow ends are object `$ID`s, and `flow.flows` also holds the flows inside loops.
+  - Loaded microflows, nanoflows and rules have no parameter list, only parameter objects.
+  - `messageDefinitions2` exists.
+  - `PageVariable.pageParameter` and `snippetParameter` are bare names; a published REST path placeholder is `{id}`.
+  - Java/JS action parameter mappings are `Module.Action.Param`; database queries `Module.Connection.Query`; message definitions `Module.Collection.Definition`; database columns `Module.Entity.Attribute`.
+  - `ExecuteDatabaseQueryAction` is an `ActionActivity.action`; its parameter values are expressions.
+  - A dataset query uses `$Name`. OData `EntitySet.entityType` is the `$ID` of the service's entity type.
+  - A view entity's source document has the view entity's name.
+  - Tree documents have the same `$ID` and `$Type` as `getUnitsInfo()`.
+- **`name` + `save` renames** 29 of the 41 types in `RENAMABLE_DOCUMENT_TYPES` (on disk too). The app has no document of the other 12 (§11).
+- **The code file of a renamed Java or JavaScript action** keeps its old name after the save and closing Studio Pro. UNVERIFIED: what happens when the app is run or deployed.
 - **`@Module.Name` is always a constant call** (lead, 2026-11-20). Constants work this way in microflow and page expressions, domain-model expressions and XPath, and dataset OQL.
 
 **Limitations:**
@@ -268,39 +284,27 @@ Checked and not relevant (no entity references): image and icon collections, reg
 
 Marked `UNVERIFIED:` in the code, and to be confirmed in Studio Pro.
 
-**Model shape:**
-
-- Element proxies enumerate their properties with `Object.keys`; the generic walker depends on this (`shared/rename/rewrite/elementWalker.ts`).
-- Association `parent`/`child` may be an `$ID` or a qualified name; both are checked.
-- Sequence flow origins are object `$ID`s, and flows inside loops are also in `flow.flows`.
-- Which of a microflow's two parameter lists is leading; both are kept in sync.
-- Rule parameters are parameter objects like microflow parameters (`FlowUpdater.ts`).
-- `messageDefinitions2` exists at runtime; a listing failure stops the job.
-
 **Reference formats:**
 
-- `PageVariable.pageParameter` is bare or `Module.Page.Param`; page URL and published REST path placeholders are `{Param}` (`PageHelper.ts`, `urlPlaceholders.ts`).
-- Java/JS action parameter mappings are `Module.Action.Param`; bare names are not rewritten (`CodeActionInspector.ts`).
-- REST operations are referenced as `Module.Service.Operation`, database queries as `Module.Connection.Query`, Excel templates as `Module.Template`, connector actions as `Module.ConnectorType.Action` (`ReferenceResolver.ts`).
-- Message definitions inside a collection are referenced as `Module.Collection.Definition` (`MessageDefinitionInspector.ts`, `MessageDefinitionUsage.ts`).
-- These attribute fields hold `Module.Entity.Attribute`: ML mappings, database connection columns, Excel template columns, change data capture properties.
+- Page URL placeholders are `{Param}` (`urlPlaceholders.ts`); the test app has none.
+- REST operations are referenced as `Module.Service.Operation`, Excel templates as `Module.Template`, connector actions as `Module.ConnectorType.Action` (`ReferenceResolver.ts`).
+- These attribute fields hold `Module.Entity.Attribute`: ML mappings, Excel template columns, change data capture properties.
 - `resolve()` works on elements that are not units (associations).
 
 **Behaviour:**
 
 - Which email fields are expressions, and whether an attachment is a bare variable name.
-- `ExecuteDatabaseQueryAction.dynamicQuery` and its parameter values are expressions. The three module actions appear as `ActionActivity.action`.
+- `ExecuteDatabaseQueryAction.dynamicQuery` is an expression. The Excel import and ML actions appear as `ActionActivity.action`.
 - A database query or Excel import returns a list of its single mapped entity.
-- Dataset queries use parameters as `$Name`, and parameter access holds the bare name (`DataSetInspector.ts`).
+- Dataset parameter access holds the bare name (`DataSetInspector.ts`).
 - The workflow parameter can be renamed, and an export mapping's `parameterName` is not referenced elsewhere.
 - Consumed REST mapping trees hold qualified names only in the allow-listed properties.
-- OData `EntitySet.entityType` refers to the entity, not an exposed name. Exposed names are unique per property within a service.
+- Exposed names are unique per property within an OData service.
 - Saving an ML mapping with a rewritten entity keeps its tensor mappings.
-- A view entity's source document has the view entity's name, a view entity can be renamed through the API, and pointing to the old source name for one save causes no stale error.
+- A view entity can be renamed through the API, and pointing to the old source name for one save causes no stale error.
 - View entity OQL with double-quoted identifiers or comments is untested.
 - A flow whose last save is in the rename phase (before domain models get their reference save) shows no stale error; pages left out of the refresh show none either.
 - Model API methods still work through the timing wrapper (`instrumentModel`).
-- What Studio Pro does with the `.java`/`.js` file when an action is renamed.
 - Context menu:
   - its `documentId` is the domain model's unit `$ID`
   - `"DomainModels$DomainModel"` is a valid menu document type
@@ -345,6 +349,7 @@ src/shared/design/         BGS-UtilityTools design system: tokens.css, bundle.cs
                            footer.html
 src/shared/rename/         generic rename job: RenameJob (runner, stages), RenamePlanner (batches), JobScope,
                            JobReport, QualifiedNameRenames, DocumentNameRegistry, ReferenceIndex, ReferenceUpdater,
+                           currentDocuments (tree + getUnitsInfo), documentApis, SameNameDocuments,
                            referenceTypes, existingReferences, JobTimings, UnitInfoCache, loadInScope,
                            runLogGroups, names, modules, types
   rewrite/                 elementWalker (walkElements, walkElementsWithPath), qualifiedNameRewrite
@@ -429,7 +434,7 @@ A pane (Extensions ▸ BGS-UtilityTools ▸ PreFixer) that renames or removes a 
 
 | Step                             | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Preparing**                    | `getModulesTree()`, with this session's renames put over it (`RenamedDocumentNames`, filled after every run) → document names (`DocumentNameRegistry`), the candidates (chosen group, old prefix, own modules), the Marketplace modules and the document template count. Loads own domain models and module security for entity, association and module role names. Lists every model API the job uses, so a listing failure stops the job before anything changes.                                                                                                                                                                                               |
+| **Preparing**                    | `getModulesTree()`, with this session's renames (`RenamedDocumentNames`, filled after every run) and then the current documents from `getUnitsInfo()` (`currentDocuments.ts`, excluded ones included) put over it → document names (`DocumentNameRegistry`), the candidates (chosen group, old prefix, own modules), the Marketplace modules and the document template count. Loads own domain models and module security for entity, association and module role names. Lists every model API the job uses, so a listing failure stops the job before anything changes.                                                                                                                                                                                               |
 | **Checking Marketplace modules** | Read-only, never saves. Loads the Marketplace modules' documents of the reference types and records which candidates they reference.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | **Planning renames**             | Metadata only, no API calls. Per candidate, the first reason that applies skips it: not listed by its API, invalid or reserved new name, old or new name equal to an entity, association or module role, used by a Marketplace document, new name existed at the start or is taken in any case. Otherwise the rename is planned and recorded in `QualifiedNameRenames`. The start-name check means renames never chain.                                                                                                                                                                                                                                           |
 | **Renaming …**                   | One `DocumentRenamer` step per type of the group. Sets the name and, for types in the reference pass, rewrites references to renames that exist already, its own included, in the same save. Load failures fail their units and the job goes on.                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -446,13 +451,11 @@ Navigation, App Settings (after startup, before shutdown, health check, workflow
 
 ### Open assumptions (UNVERIFIED, in the code)
 
-- `getModulesTree()` documents carry the same `$ID`/`$Type` as `getUnitsInfo()`, and modules carry `fromAppStore`.
-- `name` + `save` renames every type in `RENAMABLE_DOCUMENT_TYPES`; untested so far for constants, enumerations, image and icon collections, menus, queues, scheduled events, connectors, authentications and consumed services.
+- `name` + `save` renames icon collections, XML schemas, message definition documents, data transformers, connector types, connectors, authentications, Excel importer templates, ML mappings, page templates, building blocks and change data capture services: the test app has none.
 - Document names follow the entity name rules, are unique case-insensitively within a module across types, and the reserved words apply.
 - Every reference is a qualified-name string: `@Module.Constant`, `Module.Enum.Value`, `Module.Collection.Image`, pluggable widget properties, and each new allow-list field.
 - No stale consistency errors after a run without a refresh pass; a unit whose last save is in the rename phase is fine.
 - A second `uiEntrypoint` (`prefixerpane`) loads its own bundle; `messageBoxes.ask` works from a pane; `editDocument` opens every document type.
-- What Studio Pro does with the code file of a renamed Java or JavaScript action.
 
 ---
 

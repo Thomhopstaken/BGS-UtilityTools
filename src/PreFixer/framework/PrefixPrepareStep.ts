@@ -1,4 +1,5 @@
-import type { DomainModels, Security } from "@mendix/extensions-api";
+import type { DomainModels, Primitives, Security } from "@mendix/extensions-api";
+import { withCurrentDocuments } from "../../shared/rename/currentDocuments";
 import type { JobReport } from "../../shared/rename/JobReport";
 import { isInScope, type JobScope } from "../../shared/rename/JobScope";
 import type { JobStep } from "../../shared/rename/RenameJob";
@@ -16,6 +17,9 @@ export type PrefixPrepareDeps = {
   // Checks this session's renames against the model first, so a revert in Studio Pro is not planned with.
   verifyRenames(): Promise<void>;
   getModulesTree(): Promise<readonly TreeModule[]>;
+  // Every document with its name of now; the tree misses renames through the API, the NameChanger's included, and
+  // excluded documents.
+  loadCurrentDocuments(): Promise<readonly Readonly<Primitives.UnitInfo>[]>;
   // Domain models and module security of the app's own modules.
   loadDomainModels(): Promise<readonly InModule<DomainModels.DomainModel>[]>;
   loadModuleSecurities(): Promise<readonly InModule<Security.ModuleSecurity>[]>;
@@ -40,15 +44,16 @@ export class PrefixPrepareStep implements JobStep {
     const { state, scope, change } = this.deps;
     try {
       await this.deps.verifyRenames();
-      const tree = await this.deps.getModulesTree();
+      const tree = withCurrentDocuments(await this.deps.getModulesTree(), await this.deps.loadCurrentDocuments());
       state.names.load(tree);
+      state.sameNames.load(tree);
       state.marketplaceModules = new Set(tree.filter((m) => m.fromAppStore && m.name !== "System").map((m) => m.name));
       const own = listDocuments(tree).filter((document) => isInScope(document, scope));
       report.documentTemplates = own.filter((document) => document.$Type === DOCUMENT_TEMPLATE).length;
       state.candidates = own.filter(
         (document) => renamableType(document.$Type)?.group === change.group && prefixOf(document.name) === change.oldPrefix,
       );
-      console.info(`prepare: ${state.candidates.length} candidates, ${state.marketplaceModules.size} Marketplace modules`);
+      console.info(`prepare: ${state.candidates.length} candidates (${state.candidates.filter((d) => d.excluded).length} excluded), ${state.marketplaceModules.size} Marketplace modules`);
       state.reservedNames = collectReservedNames(await this.deps.loadDomainModels(), await this.deps.loadModuleSecurities());
       state.listed = await this.deps.listUnits();
       return true;

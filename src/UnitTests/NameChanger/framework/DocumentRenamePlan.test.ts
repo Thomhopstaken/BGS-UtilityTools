@@ -24,6 +24,19 @@ describe("DocumentRenamePlan", () => {
     expect(plan.unitIdOf("M.ACT_Purchase")).toBeUndefined();
   });
 
+  it("gives an excluded copy the outcome of the document it follows, also when that changes", () => {
+    const plan = new DocumentRenamePlan({ leaderOf: (id) => (id === "copy" ? "u1" : undefined) });
+    plan.set("copy", { renamedTo: null, skipped: 0 }, "M.ACT_Order");
+    plan.set("u1", { renamedTo: "ACT_Purchase", skipped: 0 }, "M.ACT_Order");
+    expect(plan.isFollower("copy")).toBe(true);
+    expect(plan.isFollower("u1")).toBe(false);
+    expect(plan.get("copy").renamedTo).toBe("ACT_Purchase");
+    expect(plan.needsRename("copy")).toBe(true);
+    expect(plan.unitIdOf("M.ACT_Order")).toBe("u1");
+    plan.set("u1", { renamedTo: null, skipped: 0 });
+    expect(plan.get("copy").renamedTo).toBeNull();
+  });
+
   it("overwrites a plan and keeps the index", () => {
     const plan = new DocumentRenamePlan();
     plan.set("u1", { renamedTo: null, skipped: 0 }, "M.Order_Customer");

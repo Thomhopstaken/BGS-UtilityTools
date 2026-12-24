@@ -1,0 +1,15 @@
+mdl 1;
+
+-- A rule with a flow prefix. Outcome: keeps ACT_ when the PreFixer renames the ACT_ microflows and nanoflows.
+CREATE RULE RenameFixtures.ACT_Hours_IsValid ($Hours: Decimal)
+RETURNS Boolean
+FOLDER 'PreFixer'
+BEGIN
+  RETURN $Hours >= 0;
+END;
+
+-- An enumeration with the entity's name. Outcome: keeps its name; the NameChanger doesn't rename enumerations.
+CREATE ENUMERATION RenameFixtures.LoggedHoursState (
+  Draft 'Draft',
+  Approved 'Approved'
+);

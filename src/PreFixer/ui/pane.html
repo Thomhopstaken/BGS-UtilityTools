@@ -92,6 +92,10 @@
               Every document of the chosen type with the prefix, in the app's own modules: e.g.
               <span class="bgs-code">ACT_Order_Save</span> becomes <span class="bgs-code">SUB_Order_Save</span>.
             </li>
+            <li>
+              Documents excluded from the project are renamed too. If one shares its name with an included document, both get
+              the same new name or both keep it; references follow the included one.
+            </li>
             <li>Matching is case-sensitive: <span class="bgs-code">Act_Order_Save</span> is not renamed.</li>
             <li>
               Every reference to a renamed document, including constants in expressions (<span class="bgs-code"
@@ -105,7 +109,7 @@
         <summary>What is skipped</summary>
         <div class="bgs-groupbox__body">
           <ul class="bgs-list">
-            <li>A document whose new name already exists in its module, in any case.</li>
+            <li>A document whose new name already exists in its module, in any case, also as an excluded document.</li>
             <li>
               A document whose new name is not valid, e.g. <span class="bgs-code">ACT_1Order_Save</span> without its
               prefix.

@@ -1,0 +1,21 @@
+mdl 1;
+
+-- A definition of another entity that exposes the renamed entity. Outcome: the document and the definition keep their
+-- names; the exposed LoggedHours follows the rename (no CE6524).
+CREATE MESSAGE DEFINITION COLLECTION RenameFixtures.MSG_Tag FOLDER 'Integration'
+{
+  DEFINITION TagMessage FOR RenameFixtures.Tag {
+    Name,
+    RenameFixtures.Tag_LoggedHours/TimeTrack.LoggedHours { ProjectName }
+  }
+};
+
+-- A mapping on a definition of the renamed entity. Outcome: EXM_TimeEntry_Message, still valid after the rename.
+CREATE EXPORT MAPPING RenameFixtures.EXM_LoggedHours_Message FOLDER 'Integration'
+  WITH MESSAGE DEFINITION RenameFixtures.MSG_LoggedHours.LoggedHoursMessage
+{
+  TimeTrack.LoggedHours {
+    HoursWorked = HoursWorked,
+    ProjectName = ProjectName
+  }
+};

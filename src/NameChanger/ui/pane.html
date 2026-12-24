@@ -120,6 +120,10 @@
               The entity name in workflow texts: title, workflow name and description, task names and descriptions, and
               activity captions
             </li>
+            <li>
+              Documents excluded from the project are renamed too. If one shares its name with an included document, both get
+              the same new name or both keep it; references follow the included one.
+            </li>
           </ul>
           <p>
             Matching is case-sensitive and replaces every occurrence of the entity name, so
@@ -162,6 +166,11 @@
               Import and export mappings that use a changed message definition. They no longer match its schema, and
               updating them in Studio Pro clears them, so they must be mapped again by hand. The run log lists them per
               message definition.
+            </li>
+            <li>
+              Not tested, so check these where they use the entity: the reference selector, reference set selector,
+              legacy data grid with its New button and Table widget; the web service call with entity mappings; and the
+              call external action, send external object and delete external object activities.
             </li>
             <li>Report widgets that use a renamed dataset are not updated. The run log warns when this applies.</li>
             <li>

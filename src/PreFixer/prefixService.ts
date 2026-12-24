@@ -1,4 +1,5 @@
 import type { DomainModels, Primitives, ProgressDialogResult, Security } from "@mendix/extensions-api";
+import { loadCurrentDocuments } from "../shared/rename/currentDocuments";
 import { JobReport } from "../shared/rename/JobReport";
 import type { JobScope } from "../shared/rename/JobScope";
 import { instrumentModel } from "../shared/rename/JobTimings";
@@ -68,6 +69,7 @@ export async function runPrefixRename(deps: PrefixServiceDeps, change: PrefixCha
       step: new PrefixPrepareStep({
         verifyRenames: () => deps.renamedNames.verify(currentNameLoader(model)),
         getModulesTree: async () => deps.renamedNames.correct(await model.projects.getModulesTree()),
+        loadCurrentDocuments: () => loadCurrentDocuments(model, (access) => unitInfos.get(access)),
         loadDomainModels: () => loadOwn<DomainModels.DomainModel>(model.domainModels, "DomainModels$DomainModel", unitInfos, scope),
         loadModuleSecurities: () => loadOwn<Security.ModuleSecurity>(model.moduleSecurity, "Security$ModuleSecurity", unitInfos, scope),
         listUnits: () => listUnits([...renamers, ...updaters.referenceUpdaters], unitInfos),
@@ -84,7 +86,7 @@ export async function runPrefixRename(deps: PrefixServiceDeps, change: PrefixCha
     },
     { kind: "step", step: new PrefixPlanStep({ state, change, plan, renames }), description: "Deciding which documents get a new name" },
     { kind: "updaters", updaters: renamers, batchSize: BATCH_SIZE, describe, onLoadFailure: "report" },
-    { kind: "step", step: new RenameCheckStep(plan, renames), description: "Keeping old names for documents that were not renamed" },
+    { kind: "step", step: new RenameCheckStep(plan, renames, state.sameNames), description: "Keeping old names for documents that were not renamed" },
     { kind: "updaters", updaters: updaters.referenceUpdaters, batchSize: BATCH_SIZE, describe, onLoadFailure: "report" },
   ];
   const started = Date.now();
